@@ -41,15 +41,22 @@ CREATE INDEX IF NOT EXISTS jobs_fp_idx       ON jobs (fingerprint);
 """
 
 
-def connect() -> psycopg.Connection:
-    """Open a connection with pgvector types registered."""
+def connect(register: bool = True) -> psycopg.Connection:
+    """Open a connection.
+
+    `register=False` is needed before the extension exists: psycopg can only
+    learn the `vector` type by looking it up in the database, so registering
+    on a fresh database raises "vector type not found". init_schema() creates
+    the extension first, then every later connection registers normally.
+    """
     conn = psycopg.connect(settings().database_url)
-    register_vector(conn)
+    if register:
+        register_vector(conn)
     return conn
 
 
 def init_schema() -> None:
-    with connect() as conn, conn.cursor() as cur:
+    with connect(register=False) as conn, conn.cursor() as cur:
         cur.execute(SCHEMA)
         conn.commit()
 
