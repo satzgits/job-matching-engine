@@ -80,6 +80,16 @@ def _roundtrip():
         return "cosine self-distance ~0"
 check("384-dim vector round-trip", _roundtrip)
 
+def _embed():
+    from sentence_transformers import SentenceTransformer
+    from app.config import settings
+    m = SentenceTransformer(settings().embed_model)   # cached after first run
+    v = m.encode(["backend engineer python postgres"], normalize_embeddings=True)
+    if v.shape[1] != settings().embed_dim:
+        raise RuntimeError(f"model gives {v.shape[1]} dims, schema expects {settings().embed_dim}")
+    return f"MiniLM {v.shape[1]}-d, normalised"
+check("embedding model (Phase 2)", _embed)
+
 print("\n" + ("ALL CHECKS PASSED - Phase 0 done, start Phase 1." if ok
               else "SOME CHECKS FAILED - see above."))
 sys.exit(0 if ok else 1)
