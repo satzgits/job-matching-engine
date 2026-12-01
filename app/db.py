@@ -1,0 +1,59 @@
+"""Database connection + schema.
+
+Why a vector column lives in Postgres rather than a separate vector DB:
+one store means one transaction, one backup, and hard SQL filters
+(location, is_active) apply in the *same* query as the similarity search.
+"""
+import psycopg
+from pgvector.psycopg import register_vector
+
+from app.config import settings
+
+SCHEMA = """
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE IF NOT EXISTS jobs (
+    id            SERIAL PRIMARY KEY,
+    external_id   TEXT UNIQUE NOT NULL,   -- stable id from the source board
+    fingerprint   TEXT NOT NULL,          -- title+company+location hash, for dedup
+    title         TEXT NOT NULL,
+    company       TEXT,
+    location      TEXT,
+    description   TEXT,
+    url           TEXT,
+    source        TEXT,                   -- greenhouse | ashby | remoteok | ...
+    content_hash  TEXT,                   -- changes only when the text changes
+    embedding     vector(384),
+    is_active     BOOLEAN DEFAULT TRUE,   -- soft expiry, not DELETE
+    first_seen_at TIMESTAMPTZ DEFAULT NOW(),
+    last_seen_at  TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- HNSW (not IVFFlat): no training step, so a daily-changing index
+-- never goes stale.
+CREATE INDEX IF NOT EXISTS jobs_embedding_idx
+    ON jobs USING hnsw (embedding vector_cosine_ops);
+
+-- Supports the hard filters that run alongside the vector search.
+CREATE INDEX IF NOT EXISTS jobs_active_idx   ON jobs (is_active);
+CREATE INDEX IF NOT EXISTS jobs_company_idx  ON jobs (company);
+CREATE INDEX IF NOT EXISTS jobs_fp_idx       ON jobs (fingerprint);
+"""
+
+
+def connect() -> psycopg.Connection:
+    """Open a connection with pgvector types registered."""
+    conn = psycopg.connect(settings().database_url)
+    register_vector(conn)
+    return conn
+
+
+def init_schema() -> None:
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute(SCHEMA)
+        conn.commit()
+
+
+if __name__ == "__main__":
+    init_schema()
+    print("schema ready")

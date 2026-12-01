@@ -1,0 +1,21 @@
+# --- web layer ---
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+pydantic-settings==2.7.1
+
+# --- database + vectors ---
+psycopg[binary]==3.2.3
+pgvector==0.3.6
+
+# --- embeddings (Phase 2) ---
+sentence-transformers==3.3.1
+
+# --- ingestion (Phase 1) ---
+httpx==0.28.1
+
+# --- LLM re-rank (Phase 4) ---
+groq==0.13.1
+
+# --- config ---
+python-dotenv==1.0.1
