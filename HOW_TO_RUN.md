@@ -173,6 +173,31 @@ across everyone. The Groq free tier allows about 34 searches a day in
 total, so without the global cap one person could drain the quota and
 break the demo for everybody.
 
+### Phase 6 - run everything in Docker
+
+```bat
+docker compose up -d --build
+```
+
+Brings up three containers: `jme-db` (Postgres+pgvector), `jme-app` (the
+API, built from the Dockerfile) and `jme-adminer`. The app waits for the
+database to report healthy before it starts.
+
+| | |
+|---|---|
+| App | http://localhost:8000 |
+| Adminer | http://localhost:8080 |
+
+```bat
+docker compose logs -f app     :: follow the app's logs
+docker compose ps              :: health of each container
+docker compose down            :: stop (data kept)
+```
+
+Running the app in Docker and running `uvicorn` directly both work. Use
+uvicorn with `--reload` while editing; use Docker to check the thing you
+are about to deploy actually boots.
+
 ### Run the tests
 
 ```bat
@@ -250,4 +275,16 @@ Phase 5 done: FastAPI with `/`, `/health`, `/api/search`, `/api/stats`,
 per-IP and global rate limiting, and the embedding model warmed at startup
 (stage 1 was 7,629 ms on the first cold request; warm it is ~30 ms).
 
-Next: Phase 6 (Dockerfile), then Phase 7 (deploy to a public URL).
+Phase 6 done. `docker compose up -d --build` runs the whole stack; the app
+waits for the database to report healthy first.
+
+| | |
+|---|---|
+| Image size | 2.26 GB |
+| Model baked in | 183 MB, loads offline |
+| Boot to healthy | ~20 s (includes the model warm-up) |
+| Containerised search | stage 1 39.6 ms, stage 2 3.0 s, verified=True |
+| `.env` inside the image | **no** - the key is injected at run time |
+
+Next: Phase 7 - deploy to a public URL (Neon for Postgres, Hugging Face
+Spaces for the app).

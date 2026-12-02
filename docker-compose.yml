@@ -16,6 +16,30 @@ services:
       timeout: 5s
       retries: 10
 
+  app:
+    build: .
+    container_name: jme-app
+    ports:
+      - "8000:8000"
+    environment:
+      # Inside the compose network the database is reachable as "db" on its
+      # own port 5432 - the 5433 mapping only exists for the host.
+      DATABASE_URL: postgresql://jobs:jobs@db:5432/jobs
+      # Read from the host .env, never baked into the image.
+      GROQ_API_KEY: ${GROQ_API_KEY}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+    depends_on:
+      db:
+        condition: service_healthy   # don't boot the app against a dead DB
+    healthcheck:
+      test: ["CMD-SHELL",
+             "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)\""]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 40s            # allow for the model warm-up on boot
+    restart: unless-stopped
+
   # Browser UI for the database -> http://localhost:8080
   # Local development convenience only; never deployed to production.
   adminer:

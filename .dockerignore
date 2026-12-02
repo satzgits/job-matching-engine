@@ -1,0 +1,18 @@
+# The venv is ~2.5 GB and is rebuilt inside the image anyway.
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Secrets must never enter an image layer.
+.env
+
+.git/
+.gitignore
+docs/
+*.md
+!README.md
+.vscode/
+.idea/
