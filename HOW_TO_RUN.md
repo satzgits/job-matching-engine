@@ -215,7 +215,15 @@ Phase 4 done: `rerank()` sends the 50 to an LLM and returns an ordered
 top-k with a reason each, behind four guards (JSON mode, Pydantic, retry,
 hallucinated-ID filter) and a vector-only fallback.
 
-**Outstanding:** `GROQ_API_KEY` is empty, so the re-ranker currently always
-falls back. Add the key to run Stage 2 for real.
+Verified live against Groq on 2026-12-02 with `openai/gpt-oss-120b`:
+
+| | |
+|---|---|
+| Prompt tokens | 4,361 |
+| Completion tokens | 1,463 |
+| **Total per search** | **5,824** (73% of the 8,000 TPM free ceiling) |
+| Groq latency | 3.8 s |
+| Stage 2 end to end | 4.5 s |
+| Daily ceiling | ~34 searches (200,000 TPD / 5,824) |
 
 Next: Phase 5 (`app/main.py`) puts a FastAPI endpoint and a web page on top.
