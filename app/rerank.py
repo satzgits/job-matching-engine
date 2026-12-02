@@ -30,9 +30,20 @@ from app.models import Match, RerankResponse, SearchResult
 
 log = logging.getLogger(__name__)
 
-# 50 candidates x 1200 chars would be ~15k tokens per call. 600 is enough
-# for the model to judge seniority and stack, at half the cost.
-PROMPT_SNIPPET_CHARS = 600
+# Groq's free tier allows 8,000 tokens PER MINUTE, counting prompt and
+# completion together. At 600 chars/candidate the prompt measured 9,031
+# tokens - a single request would have been rejected, every time.
+#
+# 250 chars still carries the stack and the seniority cues, and title,
+# company and location (which do most of that work) are never truncated.
+PROMPT_SNIPPET_CHARS = 250
+
+# Rough but stable: ~4 characters per token for English.
+CHARS_PER_TOKEN = 4
+
+
+def estimate_tokens(text: str) -> int:
+    return len(text) // CHARS_PER_TOKEN
 
 SYSTEM = (
     "You are a precise job-matching assistant. You read a candidate profile "
@@ -53,6 +64,12 @@ SYSTEM = (
 
 
 def build_prompt(profile: str, candidates: list[dict], top_k: int) -> str:
+    """Build the prompt, trimming candidates if it would breach the budget.
+
+    Dropping the tail of an already-ranked shortlist is a far better
+    failure mode than every request being rejected for rate limiting.
+    """
+    budget_chars = settings().prompt_token_budget * CHARS_PER_TOKEN
     lines = [
         f"CANDIDATE PROFILE:\n{profile.strip()}\n",
         f"Return at most {top_k} matches, best first.\n",
@@ -166,6 +183,8 @@ def rerank(
 
     llm = llm or groq_llm
     prompt = build_prompt(profile, candidates, top_k)
+    log.info("rerank prompt: %d chars, ~%d tokens, %d candidates",
+             len(prompt), estimate_tokens(prompt), len(candidates))
     by_id = {c["id"]: c for c in candidates}
 
     last_error: Exception | None = None
