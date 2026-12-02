@@ -128,6 +128,16 @@ python -m app.load              :: actually embed and upsert
 First run embeds everything (~5 min on CPU). Every run after that embeds
 only the postings whose text changed, so it finishes in ~17 seconds.
 
+### Search by meaning (Phase 3)
+
+```bat
+python -m app.retrieve "remote backend engineer, Python"
+python -m app.retrieve "LLM agents and evals" -k 10 --remote
+python -m app.retrieve "software intern" --location India
+python -m app.retrieve "data engineer" --exclude OpenAI Anthropic
+python -m app.retrieve "backend engineer" --explain     :: show the query plan
+```
+
 ### Run the tests
 
 ```bat
@@ -184,7 +194,8 @@ Phases 0, 1 and 2 are complete.
 | Companies | 225 |
 | First load | 291 s of embedding |
 | Second load | **8.7 s** — only 1 changed posting needed re-embedding |
-| Vector search | 10-34 ms per query |
+| Vector search | 5-13 ms per query (warm), full 50/50 under every filter |
 
-Next: Phase 3 (`app/retrieve.py`) wraps that similarity query with hard
-filters and returns the top 50 for the LLM to re-rank.
+Phase 3 done: `recall()` returns the top-k by meaning with hard filters
+applied in the same SQL. Next: Phase 4 (`app/rerank.py`) sends those 50 to
+an LLM to order and explain.
