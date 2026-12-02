@@ -24,6 +24,7 @@ import httpx
 
 from app.sources import (
     ARBEITNOW_URL,
+    display_name,
     ASHBY,
     ASHBY_URL,
     GREENHOUSE,
@@ -161,7 +162,7 @@ async def fetch_greenhouse(client: httpx.AsyncClient, token: str) -> list[dict]:
         row = _norm(
             external_id=f"gh_{token}_{j.get('id')}",
             title=j.get("title"),
-            company=token.replace("-", " ").title(),
+            company=display_name(token),
             location=(j.get("location") or {}).get("name"),
             description=j.get("content"),
             url=j.get("absolute_url"),
@@ -191,7 +192,7 @@ async def fetch_ashby(client: httpx.AsyncClient, token: str) -> list[dict]:
         row = _norm(
             external_id=f"ash_{token}_{j.get('id')}",
             title=j.get("title"),
-            company=token.replace("-", " ").title(),
+            company=display_name(token),
             location=loc,
             # descriptionPlain is already text; prefer it over the HTML.
             description=j.get("descriptionPlain") or j.get("descriptionHtml"),

@@ -33,3 +33,32 @@ USER_AGENT = "job-matching-engine/0.1 (semantic job search; contact via GitHub)"
 # Be polite: the boards are free and public.
 MAX_CONCURRENCY = 5
 REQUEST_TIMEOUT = 20.0
+
+
+# A board token is a slug, so token.title() gives "Openai" / "Scaleai".
+# These are the names people actually recognise - they show up in the UI
+# and in the LLM's re-ranking prompt, so they are worth getting right.
+DISPLAY_NAMES = {
+    "openai": "OpenAI",
+    "scaleai": "Scale AI",
+    "anthropic": "Anthropic",
+    "databricks": "Databricks",
+    "elevenlabs": "ElevenLabs",
+    "deepgram": "Deepgram",
+    "sarvam": "Sarvam AI",
+    "perplexity": "Perplexity",
+    "cohere": "Cohere",
+    "mercor": "Mercor",
+    "modal": "Modal",
+    "harvey": "Harvey",
+    "decagon": "Decagon",
+    "sierra": "Sierra",
+    "ramp": "Ramp",
+    "vercel": "Vercel",
+    "groww": "Groww",
+}
+
+
+def display_name(token: str) -> str:
+    """Board token -> human-readable company name."""
+    return DISPLAY_NAMES.get(token.lower(), token.replace("-", " ").title())
