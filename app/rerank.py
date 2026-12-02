@@ -1,0 +1,207 @@
+"""Phase 4 - Stage 2: an LLM reads the shortlist and orders it.
+
+Stage 1 gives 50 topically-close jobs. Embeddings cannot tell a staff role
+from an internship - they look topically identical. This stage reads them.
+
+The model's answer is a PROPOSAL, not the result. Between the model and
+the response there are four deterministic checks:
+
+  1. JSON mode               - the model must emit parseable JSON
+  2. Pydantic validation     - and it must match the schema
+  3. retry once              - LLMs occasionally emit malformed JSON
+  4. hallucinated-ID filter  - any job_id not in the prompt is DISCARDED
+
+If all of that fails, `fallback()` returns Stage 1 order marked
+verified=False rather than raising. Same pattern as the guard rails in my
+ROS 2 policy engine: a deterministic check wrapped around a probabilistic
+component.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import time
+from typing import Callable
+
+from pydantic import ValidationError
+
+from app.config import settings
+from app.models import Match, RerankResponse, SearchResult
+
+log = logging.getLogger(__name__)
+
+# 50 candidates x 1200 chars would be ~15k tokens per call. 600 is enough
+# for the model to judge seniority and stack, at half the cost.
+PROMPT_SNIPPET_CHARS = 600
+
+SYSTEM = (
+    "You are a precise job-matching assistant. You read a candidate profile "
+    "and a numbered list of job postings, then return the best matches as "
+    "JSON only - no prose, no markdown fences.\n\n"
+    "Rules:\n"
+    "- Use ONLY job_id values that appear in the list. Never invent one.\n"
+    "- score is 0-100: how well THIS job fits THIS candidate.\n"
+    "- Penalise seniority mismatch hard. A staff or principal role is a bad "
+    "match for a student, however well the technologies line up.\n"
+    "- reason must be one specific sentence citing something from the "
+    "posting. Never generic praise.\n"
+    "- Order matches best first. Omit genuinely poor fits rather than "
+    "padding the list.\n\n"
+    'Respond exactly as: {"matches": [{"job_id": <int>, "score": <int>, '
+    '"reason": "<string>"}]}'
+)
+
+
+def build_prompt(profile: str, candidates: list[dict], top_k: int) -> str:
+    lines = [
+        f"CANDIDATE PROFILE:\n{profile.strip()}\n",
+        f"Return at most {top_k} matches, best first.\n",
+        "JOB POSTINGS:",
+    ]
+    for c in candidates:
+        snippet = (c.get("snippet") or "")[:PROMPT_SNIPPET_CHARS]
+        lines.append(
+            f"\n[job_id={c['id']}] {c['title']}\n"
+            f"  Company: {c['company']} | Location: {c['location']}\n"
+            f"  {snippet}"
+        )
+    return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------
+# LLM transport. Injectable so the guards can be tested without a key.
+# --------------------------------------------------------------------------
+def groq_llm(prompt: str) -> str:
+    """Call Groq in JSON mode. Raises on any transport failure."""
+    from groq import Groq
+
+    s = settings()
+    if not s.groq_api_key:
+        raise RuntimeError("GROQ_API_KEY is not set")
+
+    client = Groq(api_key=s.groq_api_key)
+    t0 = time.perf_counter()
+    resp = client.chat.completions.create(
+        model=s.groq_model,
+        messages=[
+            {"role": "system", "content": SYSTEM},
+            {"role": "user", "content": prompt},
+        ],
+        # Low but not zero: stable rankings, natural-sounding reasons.
+        temperature=0.2,
+        max_tokens=2000,
+        response_format={"type": "json_object"},
+    )
+    dt = (time.perf_counter() - t0) * 1000
+    u = resp.usage
+    # Logging tokens per request is what makes cost measurable later.
+    log.info(
+        "groq model=%s latency_ms=%.0f prompt_tokens=%s completion_tokens=%s",
+        s.groq_model, dt, getattr(u, "prompt_tokens", "?"),
+        getattr(u, "completion_tokens", "?"),
+    )
+    return resp.choices[0].message.content
+
+
+# --------------------------------------------------------------------------
+# Guards
+# --------------------------------------------------------------------------
+def parse_and_validate(raw: str) -> RerankResponse:
+    """JSON -> schema. Raises ValidationError or ValueError if unusable."""
+    text = (raw or "").strip()
+    # Models sometimes wrap JSON in markdown despite being told not to.
+    if text.startswith("```"):
+        text = text.strip("`")
+        text = text[text.find("{"):]
+    data = json.loads(text)
+    if isinstance(data, list):           # tolerate a bare array
+        data = {"matches": data}
+    return RerankResponse.model_validate(data)
+
+
+def drop_hallucinated(matches: list[Match], candidates: list[dict]) -> list[Match]:
+    """Discard any job_id that was not in the prompt.
+
+    Models invent plausible-looking IDs. Without this, the API would try to
+    show a job that does not exist.
+    """
+    valid = {c["id"] for c in candidates}
+    kept, dropped = [], []
+    for m in matches:
+        (kept if m.job_id in valid else dropped).append(m)
+    if dropped:
+        log.warning("dropped %d hallucinated job_id(s): %s",
+                    len(dropped), [m.job_id for m in dropped])
+    return kept
+
+
+def fallback(candidates: list[dict], top_k: int) -> list[SearchResult]:
+    """Stage 1 order, honestly labelled. Graceful degradation, not a 500."""
+    return [
+        SearchResult(
+            job_id=c["id"], title=c["title"], company=c["company"],
+            location=c["location"], url=c.get("url") or "",
+            source=c.get("source") or "", similarity=float(c["similarity"]),
+            score=None, reason=None, verified=False,
+        )
+        for c in candidates[:top_k]
+    ]
+
+
+# --------------------------------------------------------------------------
+# Entry point
+# --------------------------------------------------------------------------
+def rerank(
+    profile: str,
+    candidates: list[dict],
+    top_k: int | None = None,
+    *,
+    llm: Callable[[str], str] | None = None,
+    retries: int = 1,
+) -> list[SearchResult]:
+    """Order `candidates` with an LLM. Never raises - degrades instead."""
+    top_k = top_k or settings().rerank_k
+    if not candidates:
+        return []
+
+    llm = llm or groq_llm
+    prompt = build_prompt(profile, candidates, top_k)
+    by_id = {c["id"]: c for c in candidates}
+
+    last_error: Exception | None = None
+    for attempt in range(retries + 1):
+        try:
+            parsed = parse_and_validate(llm(prompt))
+        except (json.JSONDecodeError, ValidationError, ValueError) as e:
+            # The model's fault - worth one more try.
+            last_error = e
+            log.warning("rerank attempt %d: bad output: %s", attempt + 1, e)
+            continue
+        except Exception as e:
+            # Transport failure (no key, network, rate limit). Retrying the
+            # same call will not help.
+            log.warning("rerank transport failed: %s: %s", type(e).__name__, e)
+            last_error = e
+            break
+
+        kept = drop_hallucinated(parsed.matches, candidates)
+        if not kept:
+            last_error = ValueError("no valid job_ids survived")
+            log.warning("rerank attempt %d: every job_id was invalid", attempt + 1)
+            continue
+
+        kept.sort(key=lambda m: m.score, reverse=True)
+        out = []
+        for m in kept[:top_k]:
+            c = by_id[m.job_id]
+            out.append(SearchResult(
+                job_id=m.job_id, title=c["title"], company=c["company"],
+                location=c["location"], url=c.get("url") or "",
+                source=c.get("source") or "",
+                similarity=float(c["similarity"]),
+                score=m.score, reason=m.reason, verified=True,
+            ))
+        return out
+
+    log.error("rerank failed, falling back to vector order: %s", last_error)
+    return fallback(candidates, top_k)

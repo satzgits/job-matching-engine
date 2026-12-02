@@ -138,6 +138,21 @@ python -m app.retrieve "data engineer" --exclude OpenAI Anthropic
 python -m app.retrieve "backend engineer" --explain     :: show the query plan
 ```
 
+### Phase 4 - LLM re-rank
+
+Needs a free Groq key from https://console.groq.com -> API Keys. Put it in
+`.env`:
+
+```
+GROQ_API_KEY=gsk_...
+```
+
+Never commit `.env`. It is gitignored; keep it that way.
+
+Without a key the re-ranker still works - it degrades to Stage 1 order with
+`verified=False` instead of erroring. All 22 Phase 4 tests pass with no key,
+because the LLM is injected.
+
 ### Run the tests
 
 ```bat
@@ -196,6 +211,11 @@ Phases 0, 1 and 2 are complete.
 | Second load | **8.7 s** — only 1 changed posting needed re-embedding |
 | Vector search | 5-13 ms per query (warm), full 50/50 under every filter |
 
-Phase 3 done: `recall()` returns the top-k by meaning with hard filters
-applied in the same SQL. Next: Phase 4 (`app/rerank.py`) sends those 50 to
-an LLM to order and explain.
+Phase 4 done: `rerank()` sends the 50 to an LLM and returns an ordered
+top-k with a reason each, behind four guards (JSON mode, Pydantic, retry,
+hallucinated-ID filter) and a vector-only fallback.
+
+**Outstanding:** `GROQ_API_KEY` is empty, so the re-ranker currently always
+falls back. Add the key to run Stage 2 for real.
+
+Next: Phase 5 (`app/main.py`) puts a FastAPI endpoint and a web page on top.

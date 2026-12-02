@@ -9,6 +9,7 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql://jobs:jobs@localhost:5433/jobs"
     groq_api_key: str = ""
+    groq_model: str = "llama-3.3-70b-versatile"
 
     embed_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     embed_dim: int = 384
