@@ -52,6 +52,27 @@ Want `jme-db` with status `Up ... (healthy)`. If it is missing or unhealthy:
 docker compose up -d
 ```
 
+### Browse the database in your browser  ← click this
+
+```
+http://localhost:8080
+```
+
+Adminer, a database UI, runs alongside Postgres. Log in with:
+
+| Field | Value |
+|---|---|
+| System | PostgreSQL |
+| Server | `db` |
+| Username | `jobs` |
+| Password | `jobs` |
+| Database | `jobs` |
+
+Click **jobs** -> **select** to page through the rows, sort by column and run
+SQL in a textbox. This is the easiest way to actually *see* the postings.
+
+Adminer is a local development convenience and is never deployed.
+
 ### See everything in the database at once  ← the useful one
 
 ```bat
@@ -96,6 +117,16 @@ python -m app.ingest
 python -m app.ingest --json docs\sample_jobs.json
 python -m app.ingest --source ashby
 ```
+
+### Run Phase 2 (fetch -> embed -> write to the database)
+
+```bat
+python -m app.load --dry-run    :: report what would change, write nothing
+python -m app.load              :: actually embed and upsert
+```
+
+First run embeds everything (~5 min on CPU). Every run after that embeds
+only the postings whose text changed, so it finishes in ~17 seconds.
 
 ### Run the tests
 
@@ -143,6 +174,17 @@ docker compose up -d    :: start again, reattaches the same data
 
 ## Current state
 
-Phase 0 and Phase 1 are complete. The `jobs` table exists with all 14 columns
-and 6 indexes, and is **empty — which is correct.** Phase 1 only fetches and
-returns dicts; Phase 2 (`app/load.py`) is what writes rows.
+Phases 0, 1 and 2 are complete.
+
+| | |
+|---|---|
+| Rows in `jobs` | **4,297**, all with 384-d vectors, all active |
+| Table on disk | 62 MB (database 69 MB) |
+| Sources | ashby 2145 · greenhouse 1759 · arbeitnow 293 · remoteok 100 |
+| Companies | 225 |
+| First load | 291 s of embedding |
+| Second load | **8.7 s** — only 1 changed posting needed re-embedding |
+| Vector search | 10-34 ms per query |
+
+Next: Phase 3 (`app/retrieve.py`) wraps that similarity query with hard
+filters and returns the top 50 for the LLM to re-rank.
