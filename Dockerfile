@@ -6,35 +6,32 @@ FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
-    HF_HOME=/opt/hf
+    FASTEMBED_CACHE_PATH=/opt/models \
+    HF_HOME=/opt/models
 
 WORKDIR /app
 
 # ---- dependencies -------------------------------------------------------
 # Copied BEFORE the source so this layer is cached. Editing app/main.py
-# then rebuilds in seconds instead of re-downloading torch.
+# then rebuilds in seconds instead of re-downloading everything.
 COPY requirements.txt .
-
-# The default torch wheel bundles CUDA and is ~2.5 GB. This box has no GPU,
-# so install the CPU-only build first (~200 MB) and let the next step see
-# torch as already satisfied.
-RUN pip install --no-cache-dir \
-        --index-url https://download.pytorch.org/whl/cpu \
-        torch==2.5.1 \
- && pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
 
 # ---- bake the embedding model into the image ---------------------------
-# Otherwise the container downloads ~90 MB on first boot, which on a free
-# tier means the first visitor after every cold start waits for it.
-RUN python -c "from sentence_transformers import SentenceTransformer; \
-SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2')"
+# Otherwise the container downloads it on first boot, which on a free tier
+# means the first visitor after every cold start waits for it.
+RUN python -c "from fastembed import TextEmbedding; \
+TextEmbedding(model_name='sentence-transformers/all-MiniLM-L6-v2').embed(['warm'])" \
+ && python -c "import os; print('model cache:', \
+sum(os.path.getsize(os.path.join(r,f)) for r,_,fs in os.walk('/opt/models') \
+for f in fs)//10**6, 'MB')"
 
 # ---- application --------------------------------------------------------
 COPY app ./app
 
 # Run as a non-root user.
 RUN useradd --create-home --uid 10001 appuser \
- && chown -R appuser:appuser /app /opt/hf
+ && chown -R appuser:appuser /app /opt/models
 USER appuser
 
 EXPOSE 8000

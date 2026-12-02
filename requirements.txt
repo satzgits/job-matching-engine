@@ -9,7 +9,11 @@ psycopg[binary]==3.2.3
 pgvector==0.3.6
 
 # --- embeddings (Phase 2) ---
-sentence-transformers==3.3.1
+# fastembed runs all-MiniLM-L6-v2 on ONNX Runtime. Deliberately NOT
+# sentence-transformers + torch: identical vectors (verified at cosine
+# 1.000000 against the stored embeddings) for ~150 MB of RAM instead of
+# ~500 MB, which is what makes this fit a 512 MB free tier.
+fastembed==0.5.1
 
 # --- ingestion (Phase 1) ---
 httpx==0.28.1

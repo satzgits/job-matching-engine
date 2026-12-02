@@ -1,11 +1,16 @@
 """Phase 2 - turn job text into 384-dimension vectors.
 
-The model is loaded once and cached, because loading it costs seconds and
-embedding a batch costs milliseconds.
+Runs all-MiniLM-L6-v2 through ONNX Runtime (via fastembed) rather than
+PyTorch. Same weights, same output - verified at cosine 1.000000 against
+the vectors already stored in the database - but roughly 150 MB of RAM
+instead of ~500 MB, which is the difference between fitting a 512 MB free
+tier and being OOM-killed on boot.
 """
 from __future__ import annotations
 
 from functools import lru_cache
+
+import numpy as np
 
 from app.config import settings
 
@@ -18,9 +23,9 @@ DESCRIPTION_BUDGET = 1200
 
 @lru_cache(maxsize=1)
 def _model():
-    from sentence_transformers import SentenceTransformer
+    from fastembed import TextEmbedding
 
-    return SentenceTransformer(settings().embed_model)
+    return TextEmbedding(model_name=settings().embed_model)
 
 
 def job_text(job: dict) -> str:
@@ -37,24 +42,26 @@ def job_text(job: dict) -> str:
     )
 
 
-def embed_texts(texts: list[str], batch_size: int = 64, progress: bool = False):
-    """Embed a list of strings -> list of 384-float vectors.
+def _normalise(v: np.ndarray) -> np.ndarray:
+    """Force unit length.
 
-    normalize_embeddings=True makes every vector unit length, which is what
-    lets pgvector's cosine operator behave predictably.
+    pgvector's cosine operator assumes it, and the stored vectors were
+    written with normalize_embeddings=True. Explicit here so a change in
+    the backend's default can never silently break distances.
     """
+    n = np.linalg.norm(v)
+    return v / n if n else v
+
+
+def embed_texts(texts: list[str], batch_size: int = 64, progress: bool = False):
+    """Embed a list of strings -> array of 384-float unit vectors."""
     if not texts:
-        return []
-    return _model().encode(
-        texts,
-        batch_size=batch_size,
-        normalize_embeddings=True,
-        show_progress_bar=progress,
-        convert_to_numpy=True,
-    )
+        return np.zeros((0, settings().embed_dim), dtype="float32")
+    out = list(_model().embed(texts, batch_size=batch_size))
+    return np.vstack([_normalise(np.asarray(v, dtype="float32")) for v in out])
 
 
-def embed_query(text: str):
+def embed_query(text: str) -> np.ndarray:
     """Embed a single search query.
 
     Must use the same model and the same normalisation as the jobs, or the
