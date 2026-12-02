@@ -1,0 +1,187 @@
+"""Phase 5 - the HTTP layer.
+
+    uvicorn app.main:app --reload
+    -> http://localhost:8000
+"""
+from __future__ import annotations
+
+import logging
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel, Field
+
+from app.config import settings
+from app.db import connect
+from app.ratelimit import RateLimiter
+from app.rerank import rerank
+from app.retrieve import recall
+
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger(__name__)
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Load the embedding model before serving traffic.
+
+    SentenceTransformer takes ~8 s to load. Lazily, that cost lands on
+    whoever makes the first request - measured at 7,629 ms for stage 1,
+    against ~30 ms warm. Paying it at startup means no visitor ever does.
+    """
+    t0 = time.perf_counter()
+    try:
+        from app.embed import embed_query
+
+        embed_query("warm up the embedding model")
+        log.info("embedding model warm in %.1f s", time.perf_counter() - t0)
+    except Exception as e:
+        # A failed warm-up must not stop the app booting; the first search
+        # will just be slow.
+        log.warning("warm-up failed (%s); first search will be slow", e)
+    yield
+
+
+app = FastAPI(
+    title="Job–Candidate Matching Engine",
+    description="Two-stage semantic job search: vector recall, then LLM re-rank.",
+    version="0.5.0",
+    lifespan=lifespan,
+)
+
+# 5 per visitor per hour; 30 a day overall, under the ~34 the Groq free
+# tier allows, leaving headroom for my own testing.
+limiter = RateLimiter(per_ip=5, per_ip_window=3600, global_per_day=30)
+
+STATIC = Path(__file__).parent / "static"
+
+
+class SearchRequest(BaseModel):
+    profile: str = Field(..., min_length=15, max_length=2000,
+                         description="Describe yourself in plain English")
+    remote_only: bool = False
+    location: str | None = Field(None, max_length=60)
+    top_k: int = Field(10, ge=1, le=20)
+
+
+def client_ip(request: Request) -> str:
+    # Render and most PaaS put the real client in X-Forwarded-For.
+    fwd = request.headers.get("x-forwarded-for")
+    if fwd:
+        return fwd.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+@app.get("/", response_class=HTMLResponse)
+def index() -> str:
+    return (STATIC / "index.html").read_text(encoding="utf-8")
+
+
+@app.get("/health")
+def health() -> JSONResponse:
+    """A real health check: it touches the database.
+
+    A handler that returns {"ok": true} without checking anything tells
+    you nothing when the database is down, which is exactly when the
+    platform needs to know.
+    """
+    out: dict = {"status": "ok", "checks": {}}
+    code = 200
+    try:
+        t0 = time.perf_counter()
+        with connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT count(*), count(embedding) FROM jobs WHERE is_active")
+            total, embedded = cur.fetchone()
+        out["checks"]["database"] = {
+            "ok": True,
+            "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+            "active_jobs": total,
+            "embedded": embedded,
+        }
+        if total == 0:
+            out["status"] = "degraded"
+            out["checks"]["database"]["note"] = "no jobs loaded"
+    except Exception as e:
+        out["status"] = "unhealthy"
+        out["checks"]["database"] = {"ok": False, "error": f"{type(e).__name__}"}
+        code = 503
+
+    out["checks"]["llm_configured"] = bool(settings().groq_api_key)
+    out["usage"] = limiter.stats()
+    return JSONResponse(out, status_code=code)
+
+
+@app.post("/api/search")
+def search(req: SearchRequest, request: Request) -> JSONResponse:
+    allowed, message, retry_after = limiter.check(client_ip(request))
+    if not allowed:
+        return JSONResponse(
+            {"error": message, "retry_after_seconds": retry_after},
+            status_code=429,
+            headers={"Retry-After": str(retry_after)},
+        )
+
+    t0 = time.perf_counter()
+    try:
+        with connect() as conn:
+            candidates = recall(
+                req.profile,
+                k=settings().recall_k,
+                remote_only=req.remote_only,
+                location=req.location,
+                conn=conn,
+            )
+    except Exception as e:
+        log.exception("stage 1 failed")
+        return JSONResponse(
+            {"error": f"Search backend unavailable ({type(e).__name__})"},
+            status_code=503,
+        )
+    stage1_ms = (time.perf_counter() - t0) * 1000
+
+    if not candidates:
+        return JSONResponse({
+            "results": [], "verified": True,
+            "message": "No jobs matched those filters. Try relaxing them.",
+            "timing_ms": {"stage1": round(stage1_ms, 1), "stage2": 0.0},
+        })
+
+    t1 = time.perf_counter()
+    # rerank() never raises: on failure it returns Stage 1 order with
+    # verified=False, so a dead LLM degrades the answer instead of
+    # breaking the page.
+    results = rerank(req.profile, candidates, top_k=req.top_k)
+    stage2_ms = (time.perf_counter() - t1) * 1000
+
+    verified = bool(results and results[0].verified)
+    return JSONResponse({
+        "results": [r.model_dump() for r in results],
+        "verified": verified,
+        "message": None if verified else
+                   "The ranking model was unavailable, so these are ordered "
+                   "by semantic similarity only and are not AI-verified.",
+        "candidates_considered": len(candidates),
+        "timing_ms": {"stage1": round(stage1_ms, 1), "stage2": round(stage2_ms, 1)},
+    })
+
+
+@app.get("/api/stats")
+def stats() -> dict:
+    with connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM jobs WHERE is_active")
+        jobs = cur.fetchone()[0]
+        cur.execute("SELECT count(DISTINCT company) FROM jobs WHERE is_active")
+        companies = cur.fetchone()[0]
+        cur.execute("SELECT source, count(*) FROM jobs WHERE is_active GROUP BY source")
+        by_source = dict(cur.fetchall())
+        cur.execute("SELECT max(last_seen_at) FROM jobs")
+        updated = cur.fetchone()[0]
+    return {
+        "active_jobs": jobs,
+        "companies": companies,
+        "by_source": by_source,
+        "last_refreshed": updated.isoformat() if updated else None,
+        "usage": limiter.stats(),
+    }

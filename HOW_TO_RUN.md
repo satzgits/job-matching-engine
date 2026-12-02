@@ -153,6 +153,26 @@ Without a key the re-ranker still works - it degrades to Stage 1 order with
 `verified=False` instead of erroring. All 22 Phase 4 tests pass with no key,
 because the LLM is injected.
 
+### Phase 5 - run the web app
+
+```bat
+python -m uvicorn app.main:app --reload
+```
+
+Then open **http://localhost:8000**
+
+| URL | What it is |
+|---|---|
+| `/` | the search page |
+| `/health` | real health check - touches the database |
+| `/api/stats` | index size, sources, searches left today |
+| `/docs` | auto-generated API docs (FastAPI) |
+
+**Rate limits are deliberate:** 5 searches per visitor per hour, 30 per day
+across everyone. The Groq free tier allows about 34 searches a day in
+total, so without the global cap one person could drain the quota and
+break the demo for everybody.
+
 ### Run the tests
 
 ```bat
@@ -226,4 +246,8 @@ Verified live against Groq on 2026-12-02 with `openai/gpt-oss-120b`:
 | Stage 2 end to end | 4.5 s |
 | Daily ceiling | ~34 searches (200,000 TPD / 5,824) |
 
-Next: Phase 5 (`app/main.py`) puts a FastAPI endpoint and a web page on top.
+Phase 5 done: FastAPI with `/`, `/health`, `/api/search`, `/api/stats`,
+per-IP and global rate limiting, and the embedding model warmed at startup
+(stage 1 was 7,629 ms on the first cold request; warm it is ~30 ms).
+
+Next: Phase 6 (Dockerfile), then Phase 7 (deploy to a public URL).

@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job Matching Engine</title>
+<style>
+  :root{
+    --bg:#0f1115; --card:#171a21; --line:#272c36; --fg:#e8eaed;
+    --muted:#9aa3b2; --accent:#6ea8fe; --good:#5fd38d; --warn:#f0b86e;
+  }
+  @media (prefers-color-scheme: light){
+    :root{ --bg:#f6f7f9; --card:#fff; --line:#e3e6ea; --fg:#15181d;
+           --muted:#5c6570; --accent:#1a63d8; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:820px;margin:0 auto;padding:32px 16px 64px}
+  h1{font-size:25px;margin:0 0 4px}
+  .sub{color:var(--muted);margin:0 0 6px}
+  .stats{color:var(--muted);font-size:13px;margin:0 0 22px}
+  .card{background:var(--card);border:1px solid var(--line);
+        border-radius:12px;padding:16px;margin-bottom:14px}
+  label{display:block;font-weight:600;margin-bottom:6px;font-size:14px}
+  textarea,input[type=text]{width:100%;background:var(--bg);color:var(--fg);
+        border:1px solid var(--line);border-radius:8px;padding:10px;
+        font:inherit;resize:vertical}
+  textarea{min-height:92px}
+  .row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:12px}
+  .row label{margin:0;font-weight:400;display:flex;align-items:center;gap:6px}
+  .row input[type=text]{width:170px}
+  button{background:var(--accent);color:#fff;border:0;border-radius:8px;
+         padding:11px 20px;font:inherit;font-weight:600;cursor:pointer;margin-top:14px}
+  button:disabled{opacity:.55;cursor:not-allowed}
+  .hint{color:var(--muted);font-size:13px;margin-top:8px}
+  .banner{border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:14px}
+  .banner.warn{background:rgba(240,184,110,.13);border:1px solid var(--warn);color:var(--warn)}
+  .banner.err{background:rgba(255,120,120,.13);border:1px solid #ff8080;color:#ff9b9b}
+  .job{border-bottom:1px solid var(--line);padding:14px 0}
+  .job:last-child{border-bottom:0}
+  .jt{font-weight:650;font-size:15px}
+  .jt a{color:var(--fg);text-decoration:none}
+  .jt a:hover{color:var(--accent);text-decoration:underline}
+  .meta{color:var(--muted);font-size:13px;margin:3px 0 6px}
+  .why{font-size:14px}
+  .pill{display:inline-block;background:rgba(110,168,254,.15);color:var(--accent);
+        border-radius:999px;padding:2px 9px;font-size:12px;font-weight:650;
+        margin-right:8px;white-space:nowrap}
+  .pill.g{background:rgba(95,211,141,.15);color:var(--good)}
+  .timing{color:var(--muted);font-size:12.5px;margin-top:14px}
+  footer{color:var(--muted);font-size:12.5px;margin-top:28px;line-height:1.7}
+  .spin{display:inline-block;width:13px;height:13px;border:2px solid #fff6;
+        border-top-color:#fff;border-radius:50%;animation:s .7s linear infinite;
+        vertical-align:-2px;margin-right:7px}
+  @keyframes s{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Job Matching Engine</h1>
+  <p class="sub">Describe yourself in plain English. Not keywords.</p>
+  <p class="stats" id="stats">loading index…</p>
+
+  <div class="card">
+    <label for="profile">Your profile</label>
+    <textarea id="profile" placeholder="e.g. Final-year CS student graduating 2027. Python, FastAPI, Postgres, Docker. Built RAG pipelines and an LLM agent. Looking for a software or ML internship, remote or in India. Not qualified for senior roles."></textarea>
+    <div class="row">
+      <label><input type="checkbox" id="remote"> Remote only</label>
+      <label>Location <input type="text" id="location" placeholder="e.g. India"></label>
+    </div>
+    <button id="go">Find matches</button>
+    <div class="hint">Two stages: ~4,300 live postings are narrowed to 50 by
+      meaning, then a language model reads those 50 and ranks the best 10.
+      Takes about 5 seconds.</div>
+  </div>
+
+  <div id="out"></div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => (s ?? "").replace(/[&<>"']/g, c =>
+  ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+fetch("/api/stats").then(r => r.json()).then(d => {
+  const when = d.last_refreshed
+    ? new Date(d.last_refreshed).toLocaleDateString(undefined,
+        {day:"numeric", month:"short"}) : "—";
+  $("#stats").textContent =
+    `${d.active_jobs.toLocaleString()} live postings from ${d.companies} companies · `
+    + `refreshed ${when} · ${d.usage.remaining_today} searches left today`;
+}).catch(() => $("#stats").textContent = "index unavailable");
+
+async function run(){
+  const profile = $("#profile").value.trim();
+  const out = $("#out");
+  if (profile.length < 15){
+    out.innerHTML = `<div class="banner err">Tell it a bit more about yourself
+      — at least a sentence.</div>`;
+    return;
+  }
+  const btn = $("#go");
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spin"></span>Searching…`;
+  out.innerHTML = "";
+
+  try{
+    const res = await fetch("/api/search", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({
+        profile,
+        remote_only: $("#remote").checked,
+        location: $("#location").value.trim() || null,
+        top_k: 10
+      })
+    });
+    const d = await res.json();
+
+    if (res.status === 429){
+      out.innerHTML = `<div class="banner warn">${esc(d.error)}</div>`; return;
+    }
+    if (!res.ok){
+      out.innerHTML = `<div class="banner err">${esc(d.error || "Something went wrong.")}</div>`;
+      return;
+    }
+    if (!d.results.length){
+      out.innerHTML = `<div class="banner warn">${esc(d.message || "No matches.")}</div>`;
+      return;
+    }
+
+    let html = "";
+    if (!d.verified) html = `<div class="banner warn">${esc(d.message)}</div>`;
+    html += `<div class="card">`;
+    for (const r of d.results){
+      const score = r.score !== null
+        ? `<span class="pill g">${r.score}/100</span>` : "";
+      html += `<div class="job">
+        <div class="jt">${score}<a href="${esc(r.url)}" target="_blank"
+             rel="noopener noreferrer">${esc(r.title)}</a></div>
+        <div class="meta">${esc(r.company)} · ${esc(r.location)} ·
+             ${esc(r.source)} · similarity ${r.similarity.toFixed(3)}</div>
+        ${r.reason ? `<div class="why">${esc(r.reason)}</div>` : ""}
+      </div>`;
+    }
+    html += `<div class="timing">${d.candidates_considered} candidates considered ·
+      stage 1 ${d.timing_ms.stage1} ms · stage 2 ${d.timing_ms.stage2} ms</div></div>`;
+    out.innerHTML = html;
+  } catch(e){
+    out.innerHTML = `<div class="banner err">Network error. Is the server running?</div>`;
+  } finally {
+    btn.disabled = false; btn.textContent = "Find matches";
+  }
+}
+$("#go").addEventListener("click", run);
+$("#profile").addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") run();
+});
+</script>
+
+<footer>
+  Postings come from public company job-board APIs (Greenhouse, Ashby, RemoteOK,
+  Arbeitnow) and refresh daily. Searches are rate-limited because the ranking
+  model runs on a free tier.
+</footer>
+</body>
+</html>
