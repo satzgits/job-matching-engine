@@ -11,3 +11,4 @@ models/
 .DS_Store
 .vscode/
 .idea/
+docs/sample_jobs.json

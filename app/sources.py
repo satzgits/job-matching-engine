@@ -15,8 +15,12 @@ GREENHOUSE = ["anthropic", "scaleai", "databricks", "ramp", "vercel", "groww"]
 
 ASHBY = [
     "openai", "mercor", "cohere", "deepgram", "sarvam", "perplexity",
-    "modal", "elevenlabs", "harvey", "decagon", "sierra", "cursor",
+    "modal", "elevenlabs", "harvey", "decagon", "sierra",
 ]
+
+# Worked on 2026-11-29, 404 by 2026-12-02. Boards move; this is why every
+# fetcher returns [] on failure instead of raising.
+ASHBY_RETIRED = ["cursor"]
 
 GREENHOUSE_URL = "https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true"
 ASHBY_URL = "https://api.ashbyhq.com/posting-api/job-board/{token}?includeCompensation=true"
