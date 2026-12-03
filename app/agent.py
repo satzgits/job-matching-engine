@@ -48,8 +48,12 @@ SYSTEM = (
     "When the user refines ('only remote ones', 'what about India', 'why "
     "that second one?'), use the conversation history to understand what "
     "they are referring to, and search again with the new constraint.\n\n"
-    "Keep answers short. Name specific companies and titles from the tool "
-    "results. Never claim a job exists unless it appeared in a result."
+    "Answers are shown in a chat bubble, so write plain short lines. "
+    "Never use markdown tables - they render as raw pipe characters. "
+    "List jobs as one line each:  Company - Title (Location). "
+    "Three or four lines of prose maximum around the list. Name specific "
+    "companies and titles from the tool results, and never claim a job "
+    "exists unless it appeared in one."
 )
 
 # Tool schemas. This is the contract the model sees - names, types and

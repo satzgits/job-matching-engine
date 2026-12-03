@@ -4,164 +4,415 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Job Matching Engine</title>
+<meta name="description" content="Semantic job search over live postings: vector recall, then an LLM re-ranks with a reason for each match.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
-  :root{
-    --bg:#0f1115; --card:#171a21; --line:#272c36; --fg:#e8eaed;
-    --muted:#9aa3b2; --accent:#6ea8fe; --good:#5fd38d; --warn:#f0b86e;
-  }
-  @media (prefers-color-scheme: light){
-    :root{ --bg:#f6f7f9; --card:#fff; --line:#e3e6ea; --fg:#15181d;
-           --muted:#5c6570; --accent:#1a63d8; }
-  }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--fg);
-       font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-  .wrap{max-width:820px;margin:0 auto;padding:32px 16px 64px}
-  h1{font-size:25px;margin:0 0 4px}
-  .sub{color:var(--muted);margin:0 0 6px}
-  .stats{color:var(--muted);font-size:13px;margin:0 0 22px}
-  .card{background:var(--card);border:1px solid var(--line);
-        border-radius:12px;padding:16px;margin-bottom:14px}
-  label{display:block;font-weight:600;margin-bottom:6px;font-size:14px}
-  textarea,input[type=text]{width:100%;background:var(--bg);color:var(--fg);
-        border:1px solid var(--line);border-radius:8px;padding:10px;
-        font:inherit;resize:vertical}
-  textarea{min-height:92px}
-  .row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:12px}
-  .row label{margin:0;font-weight:400;display:flex;align-items:center;gap:6px}
-  .row input[type=text]{width:170px}
-  button{background:var(--accent);color:#fff;border:0;border-radius:8px;
-         padding:11px 20px;font:inherit;font-weight:600;cursor:pointer;margin-top:14px}
-  button:disabled{opacity:.55;cursor:not-allowed}
-  .hint{color:var(--muted);font-size:13px;margin-top:8px}
-  .banner{border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:14px}
-  .banner.warn{background:rgba(240,184,110,.13);border:1px solid var(--warn);color:var(--warn)}
-  .banner.err{background:rgba(255,120,120,.13);border:1px solid #ff8080;color:#ff9b9b}
-  .job{border-bottom:1px solid var(--line);padding:14px 0}
-  .job:last-child{border-bottom:0}
-  .jt{font-weight:650;font-size:15px}
-  .jt a{color:var(--fg);text-decoration:none}
-  .jt a:hover{color:var(--accent);text-decoration:underline}
-  .meta{color:var(--muted);font-size:13px;margin:3px 0 6px}
-  .why{font-size:14px}
-  .pill{display:inline-block;background:rgba(110,168,254,.15);color:var(--accent);
-        border-radius:999px;padding:2px 9px;font-size:12px;font-weight:650;
-        margin-right:8px;white-space:nowrap}
-  .pill.g{background:rgba(95,211,141,.15);color:var(--good)}
-  .timing{color:var(--muted);font-size:12.5px;margin-top:14px}
-  footer{color:var(--muted);font-size:12.5px;margin-top:28px;line-height:1.7}
-  .spin{display:inline-block;width:13px;height:13px;border:2px solid #fff6;
-        border-top-color:#fff;border-radius:50%;animation:s .7s linear infinite;
-        vertical-align:-2px;margin-right:7px}
-  @keyframes s{to{transform:rotate(360deg)}}
+:root{
+  --bg:#0a0c11; --surface:#12151d; --surface2:#171b25; --line:#242936;
+  --fg:#e7eaf0; --muted:#8c94a6; --faint:#5d6578;
+  --accent:#6d8bff; --accent-dim:rgba(109,139,255,.13);
+  --good:#38d39f; --good-dim:rgba(56,211,159,.13);
+  --warn:#f0b64e; --warn-dim:rgba(240,182,78,.12);
+  --radius:14px;
+}
+@media (prefers-color-scheme:light){
+  :root{ --bg:#f7f8fa; --surface:#fff; --surface2:#f1f3f7; --line:#e2e6ed;
+         --fg:#121620; --muted:#5a6273; --faint:#8a92a3;
+         --accent:#3358e0; --accent-dim:rgba(51,88,224,.09);
+         --good:#0f9f72; --good-dim:rgba(15,159,114,.1); }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  background:var(--bg); color:var(--fg); min-height:100vh;
+  font:400 15px/1.6 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:860px;margin:0 auto;padding:40px 16px 72px}
+.mono{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+
+/* ---------- header ---------- */
+header{margin-bottom:26px}
+h1{font-size:clamp(26px,5vw,34px);font-weight:700;letter-spacing:-.025em;line-height:1.15}
+h1 .dot{color:var(--accent)}
+.tagline{color:var(--muted);margin-top:7px;font-size:15.5px}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:16px}
+.chip{
+  display:inline-flex;align-items:center;gap:6px;background:var(--surface);
+  border:1px solid var(--line);border-radius:999px;padding:5px 12px;
+  font-size:12.5px;color:var(--muted);white-space:nowrap;
+}
+.chip b{color:var(--fg);font-weight:600}
+.chip .pulse{width:6px;height:6px;border-radius:50%;background:var(--good);
+  box-shadow:0 0 0 0 var(--good);animation:pulse 2.2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 6px rgba(56,211,159,0)}100%{box-shadow:0 0 0 0 rgba(56,211,159,0)}}
+
+/* ---------- pipeline diagram ---------- */
+.pipe{
+  display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:8px;align-items:stretch;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  padding:14px;margin:18px 0 22px;
+}
+.pipe .node{text-align:center;padding:8px 6px;border-radius:10px;transition:background .3s,box-shadow .3s}
+.pipe .node .n{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);font-weight:600}
+.pipe .node .v{font-size:17px;font-weight:700;margin-top:3px;letter-spacing:-.02em}
+.pipe .node .s{font-size:11.5px;color:var(--muted);margin-top:2px}
+.pipe .arrow{display:flex;align-items:center;color:var(--faint);font-size:15px}
+.pipe .node.on{background:var(--accent-dim);box-shadow:inset 0 0 0 1px var(--accent)}
+.pipe .node.done .v{color:var(--good)}
+@media(max-width:620px){
+  .pipe{grid-template-columns:1fr;gap:4px}
+  .pipe .arrow{justify-content:center;transform:rotate(90deg);height:14px}
+}
+
+/* ---------- tabs ---------- */
+.tabs{display:flex;gap:4px;background:var(--surface2);border:1px solid var(--line);
+  border-radius:11px;padding:4px;margin-bottom:16px;width:fit-content}
+.tabs button{
+  background:none;border:0;color:var(--muted);font:600 13.5px Inter,sans-serif;
+  padding:8px 18px;border-radius:8px;cursor:pointer;transition:.18s;
+}
+.tabs button[aria-selected=true]{background:var(--accent);color:#fff}
+.tabs button:hover:not([aria-selected=true]){color:var(--fg)}
+
+/* ---------- card ---------- */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+label.lbl{display:block;font-weight:600;font-size:13.5px;margin-bottom:8px}
+textarea,input[type=text]{
+  width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--line);
+  border-radius:10px;padding:12px 13px;font:inherit;transition:border-color .15s,box-shadow .15s;
+}
+textarea{min-height:104px;resize:vertical;line-height:1.55}
+textarea:focus,input:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim)}
+.examples{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.ex{background:var(--surface2);border:1px solid var(--line);border-radius:8px;
+  padding:5px 10px;font-size:12.5px;color:var(--muted);cursor:pointer;transition:.15s}
+.ex:hover{border-color:var(--accent);color:var(--fg)}
+.controls{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:14px}
+.controls label{display:inline-flex;align-items:center;gap:7px;font-size:14px;color:var(--muted);cursor:pointer}
+.controls input[type=text]{width:150px;padding:8px 11px}
+.controls input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
+.go{
+  margin-top:16px;background:var(--accent);color:#fff;border:0;border-radius:10px;
+  padding:12px 24px;font:600 15px Inter,sans-serif;cursor:pointer;
+  display:inline-flex;align-items:center;gap:9px;transition:.15s;
+}
+.go:hover:not(:disabled){filter:brightness(1.1)}
+.go:disabled{opacity:.6;cursor:not-allowed}
+.hint{color:var(--faint);font-size:12.5px;margin-top:11px;line-height:1.55}
+.spin{width:14px;height:14px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;
+  border-radius:50%;animation:sp .7s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* ---------- banners ---------- */
+.banner{border-radius:10px;padding:11px 14px;margin-bottom:14px;font-size:13.5px;line-height:1.5}
+.banner.warn{background:var(--warn-dim);border:1px solid var(--warn);color:var(--warn)}
+.banner.err{background:rgba(255,110,110,.12);border:1px solid #ff6e6e;color:#ff9b9b}
+
+/* ---------- results ---------- */
+.results{margin-top:16px;display:flex;flex-direction:column;gap:10px}
+.job{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  padding:15px 16px;display:grid;grid-template-columns:48px 1fr;gap:14px;
+  animation:rise .35s backwards}
+@keyframes rise{from{opacity:0;transform:translateY(7px)}}
+.score{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px}
+.score .num{font:700 17px "JetBrains Mono",monospace;color:var(--good);line-height:1}
+.score .bar{width:36px;height:3px;background:var(--line);border-radius:2px;overflow:hidden}
+.score .bar i{display:block;height:100%;background:var(--good);border-radius:2px}
+.score .cap{font-size:9.5px;color:var(--faint);letter-spacing:.05em}
+.job h3{font-size:15.5px;font-weight:650;letter-spacing:-.01em;line-height:1.35}
+.job h3 a{color:var(--fg);text-decoration:none}
+.job h3 a:hover{color:var(--accent)}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 9px}
+.tag{font-size:11.5px;color:var(--muted);background:var(--surface2);
+  border:1px solid var(--line);border-radius:6px;padding:2.5px 8px}
+.tag.co{color:var(--fg);font-weight:600}
+.why{font-size:13.5px;color:var(--muted);line-height:1.55;
+  border-left:2px solid var(--accent);padding-left:11px}
+.timing{color:var(--faint);font-size:12px;margin-top:4px;text-align:right}
+
+/* ---------- chat ---------- */
+.chat{display:flex;flex-direction:column;gap:12px;min-height:160px;margin-bottom:14px}
+.msg{max-width:88%;padding:11px 14px;border-radius:13px;font-size:14.5px;line-height:1.6;
+  animation:rise .3s backwards;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.me{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:5px}
+.msg.bot{align-self:flex-start;background:var(--surface2);border:1px solid var(--line);
+  border-bottom-left-radius:5px}
+.msg.bot table{border-collapse:collapse;margin:8px 0;font-size:13px;width:100%}
+.msg.bot td,.msg.bot th{border:1px solid var(--line);padding:5px 8px;text-align:left}
+.tools{display:flex;flex-wrap:wrap;gap:6px;align-self:flex-start;margin:-4px 0 0}
+.tool{font:500 11.5px "JetBrains Mono",monospace;background:var(--accent-dim);
+  color:var(--accent);border:1px solid var(--accent);border-radius:7px;padding:3px 9px}
+.chatbar{display:flex;gap:9px}
+.chatbar input{flex:1}
+.empty{color:var(--faint);font-size:13.5px;text-align:center;padding:26px 10px;line-height:1.7}
+
+footer{max-width:860px;margin:36px auto 0;padding:20px 16px 0;border-top:1px solid var(--line);
+  color:var(--faint);font-size:12.5px;line-height:1.75}
+footer a{color:var(--muted)}
+.hidden{display:none!important}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>Job Matching Engine</h1>
-  <p class="sub">Describe yourself in plain English. Not keywords.</p>
-  <p class="stats" id="stats">loading index…</p>
 
-  <div class="card">
-    <label for="profile">Your profile</label>
-    <textarea id="profile" placeholder="e.g. Final-year CS student graduating 2027. Python, FastAPI, Postgres, Docker. Built RAG pipelines and an LLM agent. Looking for a software or ML internship, remote or in India. Not qualified for senior roles."></textarea>
-    <div class="row">
-      <label><input type="checkbox" id="remote"> Remote only</label>
-      <label>Location <input type="text" id="location" placeholder="e.g. India"></label>
+  <header>
+    <h1>Job Matching Engine<span class="dot">.</span></h1>
+    <p class="tagline">Describe yourself in plain English. Not keywords.</p>
+    <div class="chips" id="chips">
+      <span class="chip"><span class="pulse"></span>loading index…</span>
     </div>
-    <button id="go">Find matches</button>
-    <div class="hint">Two stages: ~4,300 live postings are narrowed to 50 by
-      meaning, then a language model reads those 50 and ranks the best 10.
-      Takes about 5 seconds.</div>
+  </header>
+
+  <div class="pipe" id="pipe">
+    <div class="node" id="n1">
+      <div class="n">Index</div><div class="v" id="pv1">—</div>
+      <div class="s">live postings</div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="node" id="n2">
+      <div class="n">Stage 1 · vectors</div><div class="v">50</div>
+      <div class="s">closest by meaning</div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="node" id="n3">
+      <div class="n">Stage 2 · LLM</div><div class="v">10</div>
+      <div class="s">read &amp; ranked</div>
+    </div>
   </div>
 
-  <div id="out"></div>
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" id="tabSearch">Search</button>
+    <button role="tab" aria-selected="false" id="tabChat">Ask the agent</button>
+  </div>
+
+  <!-- ============ SEARCH ============ -->
+  <section id="paneSearch">
+    <div class="card">
+      <label class="lbl" for="profile">Your profile</label>
+      <textarea id="profile" placeholder="Final-year CS student graduating 2027. Python, FastAPI, Postgres, Docker. Built RAG pipelines and an LLM agent. Looking for a software or ML internship, remote or in India. Not qualified for senior roles."></textarea>
+      <div class="examples" id="examples"></div>
+      <div class="controls">
+        <label><input type="checkbox" id="remote"> Remote only</label>
+        <label>Location <input type="text" id="location" placeholder="e.g. India"></label>
+      </div>
+      <button class="go" id="go">Find matches</button>
+      <p class="hint">Two stages: ~4,300 postings narrowed to 50 by meaning, then a language model
+        reads those 50 and ranks the best 10 with a reason for each. About 5 seconds.</p>
+    </div>
+    <div id="out"></div>
+  </section>
+
+  <!-- ============ CHAT ============ -->
+  <section id="paneChat" class="hidden">
+    <div class="card">
+      <div class="chat" id="chat">
+        <div class="empty">Ask in plain language, then refine.<br>
+          The agent calls the search tool itself and remembers the conversation —<br>
+          try <em>“backend internships with Python”</em>, then <em>“only the remote ones”</em>.</div>
+      </div>
+      <div class="chatbar">
+        <input type="text" id="chatInput" placeholder="e.g. I'm a final-year student looking for a backend internship">
+        <button class="go" id="send" style="margin-top:0">Send</button>
+      </div>
+      <p class="hint">Tool calls are shown as they happen, so you can see what the agent actually did.</p>
+    </div>
+  </section>
+
 </div>
+
+<footer>
+  Postings come from public company job-board APIs (Greenhouse, Ashby, RemoteOK, Arbeitnow)
+  and refresh daily. Searches are rate-limited because the ranking model runs on a free tier.
+  <br><a href="https://github.com/satzgits/job-matching-engine" target="_blank" rel="noopener">Source on GitHub</a>
+</footer>
 
 <script>
 const $ = s => document.querySelector(s);
 const esc = s => (s ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
+/* ---- index stats ---- */
 fetch("/api/stats").then(r => r.json()).then(d => {
   const when = d.last_refreshed
-    ? new Date(d.last_refreshed).toLocaleDateString(undefined,
-        {day:"numeric", month:"short"}) : "—";
-  $("#stats").textContent =
-    `${d.active_jobs.toLocaleString()} live postings from ${d.companies} companies · `
-    + `refreshed ${when} · ${d.usage.remaining_today} searches left today`;
-}).catch(() => $("#stats").textContent = "index unavailable");
+    ? new Date(d.last_refreshed).toLocaleDateString(undefined,{day:"numeric",month:"short"}) : "—";
+  $("#pv1").textContent = d.active_jobs.toLocaleString();
+  $("#chips").innerHTML =
+     `<span class="chip"><span class="pulse"></span><b>${d.active_jobs.toLocaleString()}</b> live postings</span>`
+   + `<span class="chip"><b>${d.companies}</b> companies</span>`
+   + `<span class="chip">refreshed <b>${when}</b></span>`
+   + `<span class="chip"><b>${d.usage.remaining_today}</b> searches left today</span>`;
+}).catch(() => $("#chips").innerHTML = `<span class="chip">index unavailable</span>`);
 
-async function run(){
+/* ---- example profiles ---- */
+const EXAMPLES = {
+  "Student · backend": "Final-year B.Tech student graduating 2027. Python, FastAPI, PostgreSQL, Docker. Built RAG pipelines and an LLM agent. Looking for a software engineering internship. Not qualified for senior roles.",
+  "Senior · ML": "Senior machine learning engineer, 8 years. Large-scale retrieval, ranking systems, distributed training. Looking for a staff or principal role leading a search team.",
+  "Remote only": "Backend engineer, 3 years, Python and Go. I can only take fully remote work — I cannot relocate under any circumstances.",
+  "No jargon": "I like making computers understand what text actually means rather than matching words. I enjoy work where you measure whether the output got better instead of guessing. Comfortable with Python and databases. Early career.",
+};
+$("#examples").innerHTML = Object.keys(EXAMPLES)
+  .map(k => `<button class="ex" data-k="${esc(k)}">${esc(k)}</button>`).join("");
+$("#examples").addEventListener("click", e => {
+  const b = e.target.closest(".ex"); if (!b) return;
+  $("#profile").value = EXAMPLES[b.dataset.k]; $("#profile").focus();
+});
+
+/* ---- tabs ---- */
+function tab(which){
+  const s = which === "search";
+  $("#tabSearch").setAttribute("aria-selected", s);
+  $("#tabChat").setAttribute("aria-selected", !s);
+  $("#paneSearch").classList.toggle("hidden", !s);
+  $("#paneChat").classList.toggle("hidden", s);
+}
+$("#tabSearch").onclick = () => tab("search");
+$("#tabChat").onclick  = () => tab("chat");
+
+/* ---- pipeline highlight ---- */
+function stage(n){
+  ["n1","n2","n3"].forEach((id,i) => {
+    const el = $("#"+id);
+    el.classList.toggle("on", i+1 === n);
+    el.classList.toggle("done", n === 0 && i > 0);
+  });
+}
+
+/* ---- search ---- */
+async function search(){
   const profile = $("#profile").value.trim();
   const out = $("#out");
   if (profile.length < 15){
-    out.innerHTML = `<div class="banner err">Tell it a bit more about yourself
-      — at least a sentence.</div>`;
+    out.innerHTML = `<div class="banner err">Tell it a bit more about yourself — at least a sentence.</div>`;
     return;
   }
   const btn = $("#go");
   btn.disabled = true;
-  btn.innerHTML = `<span class="spin"></span>Searching…`;
-  out.innerHTML = "";
+  btn.innerHTML = `<span class="spin"></span>Stage 1 · narrowing by meaning`;
+  out.innerHTML = ""; stage(2);
+  const t = setTimeout(() => {
+    btn.innerHTML = `<span class="spin"></span>Stage 2 · the model is reading 50 postings`;
+    stage(3);
+  }, 1400);
 
   try{
     const res = await fetch("/api/search", {
       method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({
-        profile,
-        remote_only: $("#remote").checked,
-        location: $("#location").value.trim() || null,
-        top_k: 10
-      })
+      body: JSON.stringify({ profile, remote_only: $("#remote").checked,
+                             location: $("#location").value.trim() || null, top_k: 10 })
     });
     const d = await res.json();
-
-    if (res.status === 429){
-      out.innerHTML = `<div class="banner warn">${esc(d.error)}</div>`; return;
-    }
-    if (!res.ok){
-      out.innerHTML = `<div class="banner err">${esc(d.error || "Something went wrong.")}</div>`;
-      return;
-    }
+    if (res.status === 429){ out.innerHTML = `<div class="banner warn">${esc(d.error)}</div>`; return; }
+    if (!res.ok){ out.innerHTML = `<div class="banner err">${esc(d.error || "Something went wrong.")}</div>`; return; }
     if (!d.results.length){
-      out.innerHTML = `<div class="banner warn">${esc(d.message || "No matches.")}</div>`;
-      return;
+      out.innerHTML = `<div class="banner warn">${esc(d.message || "No jobs matched those filters.")}</div>`; return;
     }
 
-    let html = "";
-    if (!d.verified) html = `<div class="banner warn">${esc(d.message)}</div>`;
-    html += `<div class="card">`;
-    for (const r of d.results){
-      const score = r.score !== null
-        ? `<span class="pill g">${r.score}/100</span>` : "";
-      html += `<div class="job">
-        <div class="jt">${score}<a href="${esc(r.url)}" target="_blank"
-             rel="noopener noreferrer">${esc(r.title)}</a></div>
-        <div class="meta">${esc(r.company)} · ${esc(r.location)} ·
-             ${esc(r.source)} · similarity ${r.similarity.toFixed(3)}</div>
-        ${r.reason ? `<div class="why">${esc(r.reason)}</div>` : ""}
-      </div>`;
-    }
-    html += `<div class="timing">${d.candidates_considered} candidates considered ·
-      stage 1 ${d.timing_ms.stage1} ms · stage 2 ${d.timing_ms.stage2} ms</div></div>`;
+    let html = d.verified ? "" : `<div class="banner warn">${esc(d.message)}</div>`;
+    html += `<div class="results">`;
+    d.results.forEach((r,i) => {
+      const sc = r.score !== null ? r.score : Math.round(r.similarity*100);
+      html += `<article class="job" style="animation-delay:${i*45}ms">
+        <div class="score">
+          <div class="num">${sc}</div>
+          <div class="bar"><i style="width:${Math.max(4,Math.min(100,sc))}%"></i></div>
+          <div class="cap">${r.score !== null ? "FIT" : "SIM"}</div>
+        </div>
+        <div>
+          <h3><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.title)}</a></h3>
+          <div class="meta">
+            <span class="tag co">${esc(r.company)}</span>
+            <span class="tag">${esc(r.location)}</span>
+            <span class="tag">${esc(r.source)}</span>
+            <span class="tag mono">sim ${r.similarity.toFixed(3)}</span>
+          </div>
+          ${r.reason ? `<p class="why">${esc(r.reason)}</p>` : ""}
+        </div>
+      </article>`;
+    });
+    html += `</div><p class="timing">${d.candidates_considered} candidates considered ·
+      stage 1 ${d.timing_ms.stage1} ms · stage 2 ${(d.timing_ms.stage2/1000).toFixed(1)} s</p>`;
     out.innerHTML = html;
   } catch(e){
-    out.innerHTML = `<div class="banner err">Network error. Is the server running?</div>`;
+    out.innerHTML = `<div class="banner err">Network error — the free instance may be waking up. Try again in a moment.</div>`;
   } finally {
+    clearTimeout(t); stage(0);
     btn.disabled = false; btn.textContent = "Find matches";
   }
 }
-$("#go").addEventListener("click", run);
+$("#go").onclick = search;
 $("#profile").addEventListener("keydown", e => {
-  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") run();
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") search();
 });
-</script>
 
-<footer>
-  Postings come from public company job-board APIs (Greenhouse, Ashby, RemoteOK,
-  Arbeitnow) and refresh daily. Searches are rate-limited because the ranking
-  model runs on a free tier.
-</footer>
+/* ---- agent chat ---- */
+let sessionId = null;
+/* Minimal, escape-first formatting. The model is told not to emit tables,
+   but if one slips through we flatten it rather than showing raw pipes. */
+function fmt(text){
+  const lines = String(text).split("
+").filter(l => !/^\s*\|[\s\-:|]+\|\s*$/.test(l));
+  return esc(lines.join("
+"))
+    .replace(/^\s*\|(.+)\|\s*$/gm, (_, row) =>
+      "• " + row.split("|").map(c => c.trim()).filter(Boolean).join(" — "))
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/^\s*[-*]\s+/gm, "• ");
+}
+function bubble(cls, text, raw){
+  const d = document.createElement("div");
+  d.className = "msg " + cls;
+  if (raw) d.textContent = text; else d.innerHTML = fmt(text);
+  $("#chat").appendChild(d); d.scrollIntoView({block:"nearest"});
+  return d;
+}
+async function send(){
+  const input = $("#chatInput");
+  const text = input.value.trim();
+  if (text.length < 2) return;
+  const first = $("#chat").querySelector(".empty");
+  if (first) first.remove();
+
+  input.value = "";
+  bubble("me", text, true);
+  const btn = $("#send");
+  btn.disabled = true; btn.innerHTML = `<span class="spin"></span>`;
+  const thinking = bubble("bot", "thinking…", true);
+
+  try{
+    const res = await fetch("/api/chat", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({ message: text, session_id: sessionId })
+    });
+    const d = await res.json();
+    thinking.remove();
+    if (res.status === 429){
+      bubble("bot", d.error); return;
+    }
+    if (!res.ok){ bubble("bot", d.error || "Something went wrong."); return; }
+    sessionId = d.session_id || sessionId;
+
+    if (d.steps && d.steps.length){
+      const row = document.createElement("div");
+      row.className = "tools";
+      row.innerHTML = d.steps.map(s =>
+        `<span class="tool">${esc(s.tool)}(${esc(JSON.stringify(s.args).slice(1,-1).slice(0,54))}) → ${esc(s.result_summary)}</span>`
+      ).join("");
+      $("#chat").appendChild(row);
+    }
+    bubble("bot", d.reply);
+  } catch(e){
+    thinking.remove();
+    bubble("bot", "Network error — the free instance may be waking up. Try again in a moment.");
+  } finally {
+    btn.disabled = false; btn.textContent = "Send";
+    input.focus();
+  }
+}
+$("#send").onclick = send;
+$("#chatInput").addEventListener("keydown", e => { if (e.key === "Enter") send(); });
+</script>
 </body>
 </html>
