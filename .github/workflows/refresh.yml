@@ -1,0 +1,36 @@
+name: Daily index refresh
+
+# The point of the whole project is an index that changes. Without this it
+# is a snapshot of one afternoon.
+on:
+  schedule:
+    - cron: "0 2 * * *" # 02:00 UTC daily
+  workflow_dispatch: # and a manual button, for demos
+
+concurrency:
+  group: refresh
+  cancel-in-progress: false # never run two upserts at once
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Fetch, embed and upsert
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python -m app.load
+
+      - name: Report index state
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python scripts/peek.py

@@ -38,6 +38,22 @@ CREATE INDEX IF NOT EXISTS jobs_embedding_idx
 CREATE INDEX IF NOT EXISTS jobs_active_idx   ON jobs (is_active);
 CREATE INDEX IF NOT EXISTS jobs_company_idx  ON jobs (company);
 CREATE INDEX IF NOT EXISTS jobs_fp_idx       ON jobs (fingerprint);
+
+-- Phase 8: agent conversation memory.
+-- In Postgres, not a Python dict: a dict lives in RAM and dies with the
+-- process, and a free-tier container restarts often. Turn 3 has to know
+-- what happened in turn 1 or it is not an agent, just a chatbot.
+CREATE TABLE IF NOT EXISTS conversations (
+    id         BIGSERIAL PRIMARY KEY,
+    session_id TEXT NOT NULL,          -- ties messages into one conversation
+    role       TEXT NOT NULL,          -- user | assistant | tool
+    content    TEXT NOT NULL,
+    tool_name  TEXT,                   -- which tool, when role='tool'
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS conv_session_idx
+    ON conversations (session_id, id);
 """
 
 

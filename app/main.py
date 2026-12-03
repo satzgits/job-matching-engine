@@ -14,6 +14,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
+from app.agent import chat as agent_chat, new_session
 from app.config import settings
 from app.db import connect
 from app.ratelimit import RateLimiter
@@ -56,6 +57,11 @@ app = FastAPI(
 limiter = RateLimiter(per_ip=5, per_ip_window=3600, global_per_day=30)
 
 STATIC = Path(__file__).parent / "static"
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(..., min_length=2, max_length=1000)
+    session_id: str | None = Field(None, max_length=64)
 
 
 class SearchRequest(BaseModel):
@@ -165,6 +171,30 @@ def search(req: SearchRequest, request: Request) -> JSONResponse:
         "candidates_considered": len(candidates),
         "timing_ms": {"stage1": round(stage1_ms, 1), "stage2": round(stage2_ms, 1)},
     })
+
+
+@app.post("/api/chat")
+def chat(req: ChatRequest, request: Request) -> JSONResponse:
+    """Multi-turn agent. Shares the search rate limit - each turn can make
+    several LLM calls, so it is at least as expensive as a search."""
+    allowed, message, retry_after = limiter.check(client_ip(request))
+    if not allowed:
+        return JSONResponse(
+            {"error": message, "retry_after_seconds": retry_after},
+            status_code=429, headers={"Retry-After": str(retry_after)},
+        )
+
+    t0 = time.perf_counter()
+    try:
+        out = agent_chat(req.message, session_id=req.session_id or new_session())
+    except Exception as e:
+        log.exception("agent failed")
+        return JSONResponse(
+            {"error": f"Assistant unavailable ({type(e).__name__})"},
+            status_code=503,
+        )
+    out["elapsed_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+    return JSONResponse(out)
 
 
 @app.get("/api/stats")
