@@ -352,10 +352,9 @@ let sessionId = null;
 /* Minimal, escape-first formatting. The model is told not to emit tables,
    but if one slips through we flatten it rather than showing raw pipes. */
 function fmt(text){
-  const lines = String(text).split("
-").filter(l => !/^\s*\|[\s\-:|]+\|\s*$/.test(l));
-  return esc(lines.join("
-"))
+  const NL = String.fromCharCode(10);
+  const lines = String(text).split(NL).filter(l => !/^\s*\|[\s\-:|]+\|\s*$/.test(l));
+  return esc(lines.join(NL))
     .replace(/^\s*\|(.+)\|\s*$/gm, (_, row) =>
       "• " + row.split("|").map(c => c.trim()).filter(Boolean).join(" — "))
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
