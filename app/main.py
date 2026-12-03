@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import time
 from contextlib import asynccontextmanager
+from functools import lru_cache
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -81,9 +82,18 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-@app.get("/", response_class=HTMLResponse)
-def index() -> str:
+@lru_cache(maxsize=1)
+def _page() -> str:
     return (STATIC / "index.html").read_text(encoding="utf-8")
+
+
+@app.get("/", response_class=HTMLResponse)
+def index() -> HTMLResponse:
+    # Read from disk once, not on every request, and let the browser hold
+    # it briefly. Small, but the page is the first thing a cold visitor
+    # waits for.
+    return HTMLResponse(_page(),
+                        headers={"Cache-Control": "public, max-age=300"})
 
 
 @app.get("/health")

@@ -1,0 +1,41 @@
+name: Keep the demo warm
+
+# Render's free tier spins the service down after 15 minutes idle, and the
+# next visitor waits ~50 seconds for it to wake. That is the single worst
+# thing about the live link, and a visitor who waits 50 seconds assumes it
+# is broken.
+#
+# Deliberately NOT 24/7: the free tier allows 750 instance-hours a month
+# and a 31-day month is 744 hours, so round-the-clock pinging would use
+# essentially the whole allowance and risk the service stopping before the
+# month ends. 05:30-18:30 UTC is 11:00-00:00 IST, which covers when anyone
+# would realistically open the link, at roughly 400 hours a month.
+on:
+  schedule:
+    - cron: "*/10 5-18 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping /health
+        run: |
+          # --max-time 90 because a cold start legitimately takes ~50 s;
+          # this request is the one that pays that cost instead of a person.
+          code=$(curl -s -o /tmp/health.json -w '%{http_code}' --max-time 90 \
+                 https://job-matching-engine-wwfo.onrender.com/health || echo 000)
+          echo "HTTP $code"
+          cat /tmp/health.json 2>/dev/null || true
+          echo
+          # A non-200 here is informational, not a build failure: the free
+          # tier is allowed to be briefly unavailable and a red X every
+          # few minutes would be noise, not signal.
+          if [ "$code" != "200" ]; then
+            echo "::warning::health returned $code"
+          fi
