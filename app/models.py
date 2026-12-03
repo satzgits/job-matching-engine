@@ -20,10 +20,22 @@ class Match(BaseModel):
         return " ".join(v.split())
 
 
+class NearMiss(BaseModel):
+    """A strong candidate the model deliberately rejected, and why.
+
+    Showing the rejections is the point: a job board tells you what it
+    found, not what it ruled out on your behalf.
+    """
+
+    job_id: int
+    reason: str = Field(..., min_length=10, max_length=300)
+
+
 class RerankResponse(BaseModel):
     """What the LLM must return. Extra keys are ignored, missing keys fail."""
 
     matches: list[Match] = Field(default_factory=list)
+    rejected: list[NearMiss] = Field(default_factory=list)
 
 
 class SearchResult(BaseModel):
@@ -43,3 +55,7 @@ class SearchResult(BaseModel):
     score: int | None = None
     reason: str | None = None
     verified: bool = True
+    # Where vector similarity alone placed this job, and how far the LLM
+    # moved it. This is the two-stage architecture made visible per result.
+    vector_rank: int | None = None
+    rank_delta: int | None = None

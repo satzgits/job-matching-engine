@@ -133,6 +133,31 @@ textarea:focus,input:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0
   border-left:2px solid var(--accent);padding-left:11px}
 .timing{color:var(--faint);font-size:12px;margin-top:4px;text-align:right}
 
+/* rank movement: the two-stage architecture, per result */
+.delta{font:600 10.5px "JetBrains Mono",monospace;border-radius:5px;padding:1.5px 5px;
+  white-space:nowrap}
+.delta.up{background:var(--good-dim);color:var(--good)}
+.delta.down{background:var(--warn-dim);color:var(--warn)}
+.delta.same{background:var(--surface2);color:var(--faint)}
+
+/* insight panels */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  padding:16px;margin-top:12px}
+.panel h4{font-size:13px;font-weight:650;letter-spacing:.02em;margin-bottom:4px}
+.panel .sub{font-size:12.5px;color:var(--faint);margin-bottom:11px;line-height:1.5}
+.gaps{display:flex;flex-direction:column;gap:8px}
+.gap{display:grid;grid-template-columns:132px 1fr 52px;gap:10px;align-items:center;font-size:13px}
+.gap .track{height:6px;background:var(--surface2);border-radius:3px;overflow:hidden}
+.gap .track i{display:block;height:100%;background:var(--accent);border-radius:3px;
+  transition:width .5s ease}
+.gap .pct{font:500 11.5px "JetBrains Mono",monospace;color:var(--muted);text-align:right}
+.have{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.have .tag{border-color:var(--good);color:var(--good);background:var(--good-dim)}
+.rejects{display:flex;flex-direction:column;gap:9px}
+.rej{font-size:13px;line-height:1.5;padding-left:11px;border-left:2px solid var(--warn)}
+.rej b{font-weight:600}
+.rej span{color:var(--muted);display:block;margin-top:2px}
+
 /* ---------- chat ---------- */
 .chat{display:flex;flex-direction:column;gap:12px;min-height:160px;margin-bottom:14px}
 .msg{max-width:88%;padding:11px 14px;border-radius:13px;font-size:14.5px;line-height:1.6;
@@ -327,12 +352,52 @@ async function search(){
             <span class="tag">${esc(r.location)}</span>
             <span class="tag">${esc(r.source)}</span>
             <span class="tag mono">sim ${r.similarity.toFixed(3)}</span>
+            ${r.rank_delta === null || r.rank_delta === undefined ? "" :
+              `<span class="delta ${r.rank_delta > 0 ? "up" : r.rank_delta < 0 ? "down" : "same"}"
+                title="Vector search put this at #${r.vector_rank}; the model moved it to #${i+1}"
+              >${r.rank_delta > 0 ? "▲ +" + r.rank_delta
+                 : r.rank_delta < 0 ? "▼ " + r.rank_delta
+                 : "= held"}${r.rank_delta !== 0 ? " from #" + r.vector_rank : ""}</span>`}
           </div>
           ${r.reason ? `<p class="why">${esc(r.reason)}</p>` : ""}
         </div>
       </article>`;
     });
-    html += `</div><p class="timing">${d.candidates_considered} candidates considered ·
+    html += `</div>`;
+
+    /* Ruled out — a job board shows what it found, never what it discarded. */
+    if (d.rejected && d.rejected.length){
+      html += `<div class="panel"><h4>Ruled out</h4>
+        <p class="sub">Close on topic, rejected on purpose. Most job boards never
+        tell you what they filtered away on your behalf.</p><div class="rejects">`;
+      d.rejected.forEach(r => {
+        html += `<div class="rej"><b>${esc(r.company)} — ${esc(r.title)}</b>
+          <span>${esc(r.reason)}</span></div>`;
+      });
+      html += `</div></div>`;
+    }
+
+    /* Skill gap — what stands between you and these jobs. */
+    if (d.skill_gap && d.skill_gap.length){
+      html += `<div class="panel"><h4>What these roles ask for that you didn't mention</h4>
+        <p class="sub">Counted across the full text of your ${d.results.length} matches.
+        Either you have it and left it out, or it's worth learning.</p><div class="gaps">`;
+      d.skill_gap.forEach(g => {
+        html += `<div class="gap">
+          <span>${esc(g.skill)}</span>
+          <span class="track"><i style="width:${Math.round(g.share*100)}%"></i></span>
+          <span class="pct">${g.jobs}/${d.results.length}</span>
+        </div>`;
+      });
+      html += `</div>`;
+      if (d.skills_matched && d.skills_matched.length){
+        html += `<div class="have">` + d.skills_matched
+          .map(sk => `<span class="tag">✓ ${esc(sk)}</span>`).join("") + `</div>`;
+      }
+      html += `</div>`;
+    }
+
+    html += `<p class="timing">${d.candidates_considered} candidates considered ·
       stage 1 ${d.timing_ms.stage1} ms · stage 2 ${(d.timing_ms.stage2/1000).toFixed(1)} s</p>`;
     out.innerHTML = html;
   } catch(e){

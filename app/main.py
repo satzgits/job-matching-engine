@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from app.agent import chat as agent_chat, new_session
 from app.config import settings
 from app.db import connect
+from app.insights import matched_skills, skill_gap
 from app.ratelimit import RateLimiter
 from app.rerank import rerank
 from app.retrieve import recall
@@ -155,13 +156,28 @@ def search(req: SearchRequest, request: Request) -> JSONResponse:
         })
 
     t1 = time.perf_counter()
+    rejected: list = []
     # rerank() never raises: on failure it returns Stage 1 order with
     # verified=False, so a dead LLM degrades the answer instead of
     # breaking the page.
-    results = rerank(req.profile, candidates, top_k=req.top_k)
+    results = rerank(req.profile, candidates, top_k=req.top_k,
+                     out_rejected=rejected)
     stage2_ms = (time.perf_counter() - t1) * 1000
 
     verified = bool(results and results[0].verified)
+    # Full descriptions for the shown jobs only - the 1,200-char snippet
+    # is too short for skill frequency to mean anything. ~10 rows.
+    shown_ids = [r.job_id for r in results]
+    shown = []
+    if shown_ids:
+        try:
+            with connect() as conn, conn.cursor() as cur:
+                cur.execute("SELECT id, title, company, description FROM jobs"
+                            " WHERE id = ANY(%s)", (shown_ids,))
+                shown = [{"id": i, "title": t, "company": co, "description": d}
+                         for i, t, co, d in cur.fetchall()]
+        except Exception:
+            log.warning("skill-gap lookup failed; continuing without it")
     return JSONResponse({
         "results": [r.model_dump() for r in results],
         "verified": verified,
@@ -169,6 +185,10 @@ def search(req: SearchRequest, request: Request) -> JSONResponse:
                    "The ranking model was unavailable, so these are ordered "
                    "by semantic similarity only and are not AI-verified.",
         "candidates_considered": len(candidates),
+        # Derived locally, no extra LLM call.
+        "rejected": rejected,
+        "skill_gap": skill_gap(req.profile, shown),
+        "skills_matched": matched_skills(req.profile, shown),
         "timing_ms": {"stage1": round(stage1_ms, 1), "stage2": round(stage2_ms, 1)},
     })
 

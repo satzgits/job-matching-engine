@@ -57,8 +57,13 @@ SYSTEM = (
     "- reason must be one specific sentence citing something from the "
     "posting. Never generic praise.\n"
     "- Order matches best first. Omit genuinely poor fits rather than "
-    "padding the list.\n\n"
+    "padding the list.\n"
+    "- ALSO return `rejected`: 2 or 3 postings that looked topically close "
+    "but that you deliberately ruled out, each with a specific one-sentence "
+    "reason - wrong seniority, wrong location, wrong discipline. This field "
+    "is required, not optional.\n\n"
     'Respond exactly as: {"matches": [{"job_id": <int>, "score": <int>, '
+    '"reason": "<string>"}], "rejected": [{"job_id": <int>, '
     '"reason": "<string>"}]}'
 )
 
@@ -175,14 +180,23 @@ def rerank(
     *,
     llm: Callable[[str], str] | None = None,
     retries: int = 1,
+    out_rejected: list | None = None,
 ) -> list[SearchResult]:
-    """Order `candidates` with an LLM. Never raises - degrades instead."""
+    """Order `candidates` with an LLM. Never raises - degrades instead.
+
+    `out_rejected`, if given, is filled with the near-misses the model
+    ruled out. Passed out-of-band so the return type stays a plain list.
+    """
     top_k = top_k or settings().rerank_k
+    if out_rejected is None:
+        out_rejected = []
     if not candidates:
         return []
 
     llm = llm or groq_llm
     prompt = build_prompt(profile, candidates, top_k)
+    # Stage 1 position, so each result can show how far Stage 2 moved it.
+    vrank = {c["id"]: i for i, c in enumerate(candidates, 1)}
     log.info("rerank prompt: %d chars, ~%d tokens, %d candidates",
              len(prompt), estimate_tokens(prompt), len(candidates))
     by_id = {c["id"]: c for c in candidates}
@@ -211,15 +225,30 @@ def rerank(
 
         kept.sort(key=lambda m: m.score, reverse=True)
         out = []
-        for m in kept[:top_k]:
+        for new_rank, m in enumerate(kept[:top_k], 1):
             c = by_id[m.job_id]
+            vr = vrank.get(m.job_id)
             out.append(SearchResult(
                 job_id=m.job_id, title=c["title"], company=c["company"],
                 location=c["location"], url=c.get("url") or "",
                 source=c.get("source") or "",
                 similarity=float(c["similarity"]),
                 score=m.score, reason=m.reason, verified=True,
+                vector_rank=vr,
+                # positive = the LLM promoted it above where vectors had it
+                rank_delta=(vr - new_rank) if vr else None,
             ))
+        # Rejections are attached for the caller; they are informational
+        # and never affect the returned ranking.
+        rejects = [r for r in parsed.rejected if r.job_id in by_id][:3]
+        out_rejected.clear()
+        out_rejected.extend(
+            {"job_id": r.job_id, "reason": r.reason,
+             "title": by_id[r.job_id]["title"],
+             "company": by_id[r.job_id]["company"],
+             "location": by_id[r.job_id]["location"]}
+            for r in rejects
+        )
         return out
 
     log.error("rerank failed, falling back to vector order: %s", last_error)
