@@ -1,5 +1,10 @@
 # Job–Candidate Matching Engine
 
+### ▶ Live: https://job-matching-engine-wwfo.onrender.com
+
+> Free tier — it sleeps after 15 minutes idle, so the first request may take
+> ~50 seconds to wake it. Everything after that is fast.
+
 **Semantic job search with a two-stage retrieval pipeline.** Describe yourself in
 plain English; get ranked matches with a written reason for each one.
 
@@ -112,7 +117,8 @@ throw malformed JSON, markdown-fenced JSON, bare arrays, invented IDs, and HTTP
 | Stage 1 | **~2 ms** server-side, 50/50 under every hard filter |
 | Stage 2 | ~3 s · 4,361 prompt + 1,463 completion tokens |
 | Container | **882 MB** image, **192 MB** RSS under a hard 512 MB cap |
-| Tests | 74, no API key or GPU required |
+| **precision@10** | **0.50 → 0.92** after re-ranking, at recall@50 = 1.00 |
+| Tests | 84, no API key or GPU required |
 
 ### Two bugs worth reading about
 
@@ -154,6 +160,30 @@ Full command reference in [HOW_TO_RUN.md](HOW_TO_RUN.md).
 
 ---
 
+## Evaluation
+
+| | Stage 1 (vectors) | Stage 2 (LLM re-rank) |
+|---|---|---|
+| precision@3 | 0.533 | **0.875** |
+| precision@5 | 0.560 | **0.875** |
+| precision@10 | 0.500 | **0.917** |
+| recall@50 | **1.000** | — |
+
+The clearest case: an 8-year senior asking for a staff role had
+**internships ranked 1st and 2nd** by vector similarity — "Internship, Search
+ML Engineer" and "Senior ML Engineer" are topically near-identical.
+0.40 → 1.00 after re-ranking.
+
+Method, per-profile results and honest limits in [evals/README.md](evals/README.md).
+
+## Agent
+
+`POST /api/chat` — tool calling with conversation memory in Postgres, so a
+follow-up like *"only the remote ones"* re-searches with the new constraint
+instead of starting over. Two tools (`search_jobs`, `index_stats`), a
+`MAX_STEPS` cap, and the same rule as the re-ranker: the model asks, your code
+decides whether to run it.
+
 ## Layout
 
 ```
@@ -165,7 +195,9 @@ app/
   rerank.py     Stage 2 — LLM re-rank behind four guards
   models.py     Pydantic contracts for the LLM's output
   ratelimit.py  per-IP and global caps
+  agent.py      tool-calling loop + Postgres conversation memory
   main.py       FastAPI
+evals/          profiles, labelled set, precision@k harness
 scripts/        verify_setup · peek · migrate_to_neon
 tests/          74 tests
 ```
