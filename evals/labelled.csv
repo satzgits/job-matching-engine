@@ -1,0 +1,51 @@
+profile_id,job_id,stage1_rank,similarity,company,title,location,relevant,note
+P1_student_backend,2945,1,0.6782,Perplexity,Internship - Search Backend Infra Engineer,Belgrade (Remote),1,"internship, backend infra"
+P1_student_backend,1197,2,0.6629,Databricks,Software Engineering Intern (2027 Start) - London,"London, United Kingdom",1,"SWE intern, 2027 start"
+P1_student_backend,1196,3,0.6493,Databricks,Software Engineering Intern (2027 Start) - Berlin,"Berlin, Germany",1,"SWE intern, 2027 start"
+P1_student_backend,1192,4,0.6438,Databricks,Software Engineering Intern (2027),"Bellevue, Washington; Mountain View, California; San Francisco, California; Vancouver, Canada",1,"SWE intern, 2027 start"
+P1_student_backend,1195,5,0.6389,Databricks,Software Engineering Intern (2027 Start) - Belgrade,"Belgrade, Serbia",1,"SWE intern, 2027 start"
+P1_student_backend,1193,6,0.6229,Databricks,Software Engineering Intern (2027 Start) - Aarhus,"Aarhus, Denmark",1,"SWE intern, 2027 start"
+P1_student_backend,1194,7,0.6149,Databricks,Software Engineering Intern (2027 Start) - Amsterdam,"Amsterdam, Netherlands",1,"SWE intern, 2027 start"
+P1_student_backend,1061,8,0.6073,Databricks,Product Management Intern (2027) - Berlin,"Berlin, Germany",0,"product management, not engineering"
+P1_student_backend,2960,9,0.5867,Perplexity,Internship - Search Machine Learning Engineer,London,1,"internship, ML/search - matches RAG work"
+P1_student_backend,1062,10,0.5858,Databricks,Product Management Intern (Summer 2027),"Bellevue, Washington; Mountain View, California; San Francisco, California",0,"product management, not engineering"
+P2_senior_ml,2960,1,0.714,Perplexity,Internship - Search Machine Learning Engineer,London,0,"INTERNSHIP - 8-year senior, level inverted"
+P2_senior_ml,2944,2,0.681,Perplexity,Internship - Search Machine Learning Engineer,Belgrade,0,INTERNSHIP - level inverted
+P2_senior_ml,2935,3,0.628,Perplexity,"Member of Technical Staff (Machine Learning Engineer, Search)",Belgrade (Remote),1,"member of technical staff, ML"
+P2_senior_ml,1161,4,0.6192,Databricks,Senior Specialist Solutions Architect (AI/ML),"London, United Kingdom",0,"solutions architect is pre-sales, not eng leadership"
+P2_senior_ml,562,5,0.6173,Anthropic,"Staff Software Engineer, Search","San Francisco, CA | New York City, NY",1,"Staff SWE, Search - exact level and domain"
+P2_senior_ml,2936,6,0.6166,Perplexity,"Member of Technical Staff (Search Engine Developer, Search Core)",Belgrade,1,"MTS, search engine development"
+P2_senior_ml,2275,7,0.6133,OpenAI,Senior Technical Recruiter,San Francisco (Remote),0,"RECRUITER - senior and technical, but not engineering"
+P2_senior_ml,1761,8,0.6051,OpenAI,Research Engineer,San Francisco,1,"research engineer, senior ML"
+P2_senior_ml,708,9,0.6017,Scale AI,"Principal Software Engineer, GPS","London, UK",0,"principal level but public-sector SWE, not search"
+P2_senior_ml,1132,10,0.5926,Databricks,"Senior Software Engineer, Digital Employee Experience","San Francisco, California",0,"senior but internal tooling, not ML/search"
+P3_remote_backend,4262,1,0.6102,Schubergphilis,Software Engineer - Python Backend,Schiphol-Rijk,0,Schiphol-Rijk office - not remote
+P3_remote_backend,2284,2,0.5917,OpenAI,"Software Engineer, IP Infrastructure",San Francisco (Remote),1,San Francisco (Remote)
+P3_remote_backend,4013,3,0.5833,Hivebuy,Senior Full-Stack Engineer (Python/Django + Vue.js),Berlin,0,"Berlin office, and full-stack not backend"
+P3_remote_backend,2357,4,0.5584,OpenAI,"Software Engineer, Backend — Dots",New York City (Remote),1,"New York City (Remote), backend"
+P3_remote_backend,3936,5,0.5558,Truelogic Software,Senior Full-stack Engineer (Python/React) - Advertising,Latin America,0,"LatAm region, remote not stated"
+P3_remote_backend,2945,6,0.5301,Perplexity,Internship - Search Backend Infra Engineer,Belgrade (Remote),0,"internship - 3-year engineer, level mismatch"
+P3_remote_backend,1731,7,0.5297,Vercel,"Software Engineer, Backend","Hybrid - San Francisco, New York City",0,HYBRID is not remote
+P3_remote_backend,4111,8,0.5193,Deliveroo,Software Engineer II (Backend) - Home Page & Merchandising Platform,"London, England, United Kingdom",0,London office - not remote
+P3_remote_backend,547,9,0.5041,Anthropic,"Staff+ Software Engineer, Platform Acceleration","San Francisco, CA | New York City, NY | Seattle, WA",0,office-based and Staff+ - two failures
+P3_remote_backend,1713,10,0.5037,Vercel,"Security Engineer, Cloud",Remote - United States,0,"remote, but security engineering not backend"
+P4_vocabulary_gap,479,1,0.5013,Anthropic,"Software Engineer, Tokens and Prompt Structures","San Francisco, CA | New York City, NY",1,tokens/prompt structures - the work described
+P4_vocabulary_gap,167,2,0.4298,Anthropic,"Docs Lead, Platform","San Francisco, CA | New York City, NY",0,"documentation lead, not engineering"
+P4_vocabulary_gap,2730,3,0.4005,Cohere,Data Annotation Specialist - German Writer/Translator,Canada (Remote),0,"annotation, and requires German"
+P4_vocabulary_gap,540,4,0.3805,Anthropic,"Staff+ Software Engineer, Memory & Search","New York City, NY; New York City, NY | Seattle, WA; Remote-Friendly, United States; San Francisco, CA | New York City, NY | Seattle, WA",0,topically perfect but Staff+ vs early career
+P4_vocabulary_gap,2762,5,0.3744,Cohere,"Data Annotation Specialist, Safety",Canada (Remote),0,"annotation specialist, not engineering"
+P4_vocabulary_gap,2025,6,0.3664,OpenAI,"Research Engineer / Research Scientist, Post-Training — Collective Alignment (User Signals)",San Francisco,0,research scientist - far above early career
+P4_vocabulary_gap,1318,7,0.3571,Databricks,"Sr. Developer Advocate, Open Source — Omnigent","San Francisco, California",0,"developer advocacy, and senior"
+P4_vocabulary_gap,562,8,0.3564,Anthropic,"Staff Software Engineer, Search","San Francisco, CA | New York City, NY",0,Staff level vs early career
+P4_vocabulary_gap,183,9,0.3559,Anthropic,"Engineering Manager, Research Data Platform","San Francisco, CA | New York City, NY",0,engineering manager
+P4_vocabulary_gap,2951,10,0.3554,Perplexity,Member of Technical Staff (Search Quality Analyst),Belgrade (Remote),1,"search quality - measuring output, as described"
+P5_designer,2894,1,0.5283,Sarvam AI,Product Designer,Bengaluru,1,product designer
+P5_designer,2989,2,0.523,Perplexity,"Design Engineer, Growth & Marketing",San Francisco,0,DESIGN ENGINEER is a coding role - no programming background
+P5_designer,3048,3,0.5225,Perplexity,Content Designer,San Francisco,1,"content designer, design discipline"
+P5_designer,3065,4,0.5023,Perplexity,Senior Art Director,San Francisco,1,"art director, visual/brand"
+P5_designer,1717,5,0.4954,Vercel,Senior Brand Designer,"Hybrid - San Francisco, New York City",1,brand designer - exact match to brand identity
+P5_designer,2985,6,0.4878,Perplexity,"Brand Designer, Growth",San Francisco (Remote),1,brand designer
+P5_designer,765,7,0.481,Scale AI,"Staff Product Designer, Global Public Sector","Doha, Qatar ; Dubai, UAE; London, UK",1,product designer
+P5_designer,2970,8,0.4646,Perplexity,Web Designer,New York City,1,"web designer, visual"
+P5_designer,3006,9,0.4632,Perplexity,"Lead Product Designer, Growth",San Francisco (Remote),1,product designer
+P5_designer,2969,10,0.4374,Perplexity,Motion Designer,New York City (Remote),1,"motion designer, visual"
