@@ -11,13 +11,14 @@ from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi import FastAPI, Query, Request
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from app.agent import chat as agent_chat, new_session
 from app.config import settings
 from app.db import connect
+from app.facets import facets as facet_counts, suggest as suggest_terms, warm as warm_facets
 from app.insights import matched_skills, skill_gap
 from app.ratelimit import RateLimiter
 from app.rerank import rerank
@@ -44,6 +45,16 @@ async def lifespan(_app: FastAPI):
         # A failed warm-up must not stop the app booting; the first search
         # will just be slow.
         log.warning("warm-up failed (%s); first search will be slow", e)
+
+    try:
+        t1 = time.perf_counter()
+        warm_facets()
+        log.info("facet + suggestion index warm in %.1f s",
+                 time.perf_counter() - t1)
+    except Exception as e:
+        # Same rule: typeahead degrades to nothing rather than the app
+        # refusing to boot.
+        log.warning("facet warm-up failed (%s); typeahead will be empty", e)
     yield
 
 
@@ -72,6 +83,12 @@ class SearchRequest(BaseModel):
     remote_only: bool = False
     location: str | None = Field(None, max_length=60)
     top_k: int = Field(10, ge=1, le=20)
+    # Bounded lists, not open ones: these go straight into a SQL ANY(),
+    # and an unbounded array from a stranger is a free way to make the
+    # database do arbitrary work.
+    companies: list[str] = Field(default_factory=list, max_length=20)
+    sources: list[str] = Field(default_factory=list, max_length=8)
+    seniority: list[str] = Field(default_factory=list, max_length=6)
 
 
 def client_ip(request: Request) -> str:
@@ -148,6 +165,9 @@ def search(req: SearchRequest, request: Request) -> JSONResponse:
                 k=settings().recall_k,
                 remote_only=req.remote_only,
                 location=req.location,
+                companies=req.companies or None,
+                sources=req.sources or None,
+                seniority=req.seniority or None,
                 conn=conn,
             )
     except Exception as e:
@@ -225,6 +245,55 @@ def chat(req: ChatRequest, request: Request) -> JSONResponse:
         )
     out["elapsed_ms"] = round((time.perf_counter() - t0) * 1000, 1)
     return JSONResponse(out)
+
+
+@lru_cache(maxsize=1)
+def _demo() -> str | None:
+    p = STATIC / "demo.json"
+    return p.read_text(encoding="utf-8") if p.exists() else None
+
+
+@app.get("/api/demo")
+def demo() -> Response:
+    """The saved output of one real search, served as a static file.
+
+    Running a genuine search on page load would spend an LLM call on every
+    visitor - including the ones who never type anything - and make them
+    watch a spinner before they had asked for anything. Freezing one real
+    run costs nothing per visit and is still honest, because the page says
+    plainly that it was saved rather than re-run.
+    """
+    body = _demo()
+    if body is None:
+        return Response(status_code=404)
+    return Response(body, media_type="application/json",
+                    headers={"Cache-Control": "public, max-age=600"})
+
+
+@app.get("/api/suggest")
+def suggest(q: str = Query("", max_length=60)) -> dict:
+    """Typeahead. Deliberately NOT rate-limited and NOT touching the
+    database: it reads an in-memory index, so a keystroke costs nothing.
+    Everything it offers is a real value drawn from the live postings."""
+    return {"q": q, "suggestions": suggest_terms(q)}
+
+
+@app.get("/api/facets")
+def facets(
+    remote_only: bool = False,
+    location: str | None = Query(None, max_length=60),
+    companies: list[str] = Query(default_factory=list),
+    sources: list[str] = Query(default_factory=list),
+    seniority: list[str] = Query(default_factory=list),
+) -> dict:
+    """How many postings each filter option would leave, given the filters
+    already applied. This is what proves the rail is wired to real data:
+    a decorative filter cannot produce an honest count."""
+    return facet_counts(
+        remote_only=remote_only, location=location,
+        companies=companies or None, sources=sources or None,
+        seniority=seniority or None,
+    )
 
 
 @app.get("/api/stats")

@@ -44,13 +44,14 @@ def recall_with_vector(
     companies: list[str] | None = None,
     exclude_companies: list[str] | None = None,
     sources: list[str] | None = None,
+    seniority: list[str] | None = None,
     conn=None,
 ) -> list[dict]:
     """Return the k jobs closest to an ALREADY-EMBEDDED query vector.
 
     HARD FILTERS (rules - they remove rows):
         is_active, remote_only, location, companies,
-        exclude_companies, sources
+        exclude_companies, sources, seniority
 
     Anything that is a *preference* rather than a rule belongs in the LLM
     prompt in Phase 4, not here. Turning "prefers startups" into a filter
@@ -75,6 +76,14 @@ def recall_with_vector(
     if sources:
         where.append("source = ANY(%(sources)s)")
         params["sources"] = sources
+    if seniority:
+        # Derived from the title rather than stored, so the same CASE
+        # expression has to be used here and in the facet counts - if the
+        # two ever disagreed, the rail would promise 77 internships and
+        # the search would return something else.
+        from app.facets import SENIORITY_SQL
+        where.append(f"({SENIORITY_SQL}) = ANY(%(seniority)s)")
+        params["seniority"] = seniority
 
     sql = f"""
         SELECT id, external_id, title, company, location, url, source,

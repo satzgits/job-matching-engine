@@ -1,0 +1,145 @@
+{
+ "results": [
+  {
+   "job_id": 2960,
+   "title": "Internship - Search Machine Learning Engineer",
+   "company": "Perplexity",
+   "location": "London",
+   "url": "https://jobs.ashbyhq.com/Perplexity/71168628-1998-47d3-87a9-be7bc56a430d",
+   "source": "ashby",
+   "similarity": 0.31360574798515684,
+   "score": 95,
+   "reason": "Internship role focused on search ML and ranking aligns with your interest in text understanding and evaluating model output.",
+   "verified": true,
+   "vector_rank": 42,
+   "rank_delta": 41
+  },
+  {
+   "job_id": 2951,
+   "title": "Member of Technical Staff (Search Quality Analyst)",
+   "company": "Perplexity",
+   "location": "Belgrade (Remote)",
+   "url": "https://jobs.ashbyhq.com/Perplexity/3b349a2f-360e-44e6-a57d-6a87bc3016a7",
+   "source": "ashby",
+   "similarity": 0.3553863340155705,
+   "score": 85,
+   "reason": "Search Quality Analyst role involves designing metrics and data pipelines to measure search performance, matching your evaluation focus.",
+   "verified": true,
+   "vector_rank": 8,
+   "rank_delta": 6
+  },
+  {
+   "job_id": 2292,
+   "title": "Software Engineer, Implicit Signals",
+   "company": "OpenAI",
+   "location": "San Francisco (Remote)",
+   "url": "https://jobs.ashbyhq.com/openai/c7bcdaec-9714-44b0-8ba8-adc824594b54",
+   "source": "ashby",
+   "similarity": 0.31526901539933716,
+   "score": 80,
+   "reason": "Implicit Signals team builds classification and evaluation systems for model behavior, fitting your NLP and measurement interests.",
+   "verified": true,
+   "vector_rank": 40,
+   "rank_delta": 37
+  },
+  {
+   "job_id": 4262,
+   "title": "Software Engineer - Python Backend",
+   "company": "Schubergphilis",
+   "location": "Schiphol-Rijk",
+   "url": "https://www.arbeitnow.nl/jobs/companies/schubergphilis/software-engineer-python-backend-schiphol-rijk-315200",
+   "source": "arbeitnow",
+   "similarity": 0.3186095966151753,
+   "score": 70,
+   "reason": "Python Backend position requires Python and database work, suitable for an early‑career candidate.",
+   "verified": true,
+   "vector_rank": 34,
+   "rank_delta": 30
+  },
+  {
+   "job_id": 2676,
+   "title": "Software Engineer - Data Infrastructure",
+   "company": "Mercor",
+   "location": "San Francisco",
+   "url": "https://jobs.ashbyhq.com/mercor/415d2ee3-44b9-40e5-ab4b-04340faa3872",
+   "source": "ashby",
+   "similarity": 0.3274055729975278,
+   "score": 65,
+   "reason": "Data Infrastructure role works on data pipelines and storage, leveraging your Python and database skills.",
+   "verified": true,
+   "vector_rank": 24,
+   "rank_delta": 19
+  },
+  {
+   "job_id": 479,
+   "title": "Software Engineer, Tokens and Prompt Structures",
+   "company": "Anthropic",
+   "location": "San Francisco, CA | New York City, NY",
+   "url": "https://job-boards.greenhouse.io/anthropic/jobs/5421263008",
+   "source": "greenhouse",
+   "similarity": 0.4952040326108855,
+   "score": 60,
+   "reason": "Tokens and Prompt Structures engineering deals with text representations, relevant to your NLP focus.",
+   "verified": true,
+   "vector_rank": 1,
+   "rank_delta": -5
+  }
+ ],
+ "verified": true,
+ "message": null,
+ "candidates_considered": 50,
+ "rejected": [
+  {
+   "job_id": 540,
+   "reason": "Staff+ Software Engineer role is senior level, mismatching your early‑career status.",
+   "title": "Staff+ Software Engineer, Memory & Search",
+   "company": "Anthropic",
+   "location": "New York City, NY; New York City, NY | Seattle, WA; Remote-Friendly, United States; San Francisco, CA | New York City, NY | Seattle, WA"
+  },
+  {
+   "job_id": 2025,
+   "reason": "Research Engineer / Scientist position is senior research role, exceeding your experience level.",
+   "title": "Research Engineer / Research Scientist, Post-Training — Collective Alignment (User Signals)",
+   "company": "OpenAI",
+   "location": "San Francisco"
+  },
+  {
+   "job_id": 1891,
+   "reason": "Principal Software Engineer is a senior leadership role, not suitable for a graduating candidate.",
+   "title": "Principal Software Engineer, ChatGPT Education and Learning",
+   "company": "OpenAI",
+   "location": "San Francisco"
+  }
+ ],
+ "skill_gap": [
+  {
+   "skill": "LLM",
+   "jobs": 3,
+   "share": 0.5
+  },
+  {
+   "skill": "Security",
+   "jobs": 3,
+   "share": 0.5
+  },
+  {
+   "skill": "Rust",
+   "jobs": 2,
+   "share": 0.33
+  },
+  {
+   "skill": "SQL",
+   "jobs": 2,
+   "share": 0.33
+  }
+ ],
+ "skills_matched": [
+  "Python"
+ ],
+ "timing_ms": {
+  "stage1": 31.9,
+  "stage2": 10707.5
+ },
+ "profile": "I like making computers understand what text actually means rather than matching words. I enjoy work where you measure whether the output got better instead of guessing. Comfortable with Python and databases. Early career, graduating soon.",
+ "ran_at": "4 Dec 2026"
+}
