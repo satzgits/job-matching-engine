@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import re
 import time
+from collections import Counter
 
 from app.config import settings
 from app.db import connect
@@ -97,6 +98,46 @@ def collapse_variants(rows: list[dict], limit: int | None = None) -> list[dict]:
         if e["other_locations"]:
             e["title"] = clean_title(e["title"], e.get("location") or "")
     return order
+
+
+def diversify(rows: list[dict], per_company: int = 3,
+              limit: int | None = None) -> list[dict]:
+    """Cap how much of the shortlist any one company can hold.
+
+    Pure vector similarity has no diversity constraint, and companies reuse
+    the same boilerplate across every posting, so one employer's listings
+    all cluster at the same distance from a query. Measured before this
+    existed: Anyscale held 18 of 50 candidate slots for an ML query and
+    Supabase 13 of 50 for a backend one. A shortlist that is a third one
+    company is not a shortlist, and it is exactly why the results looked
+    like "OpenAI, OpenAI, OpenAI".
+
+    The same reason search engines cap results per domain.
+
+    Rows arrive in similarity order, so taking the first `per_company` of
+    each keeps that company's BEST matches and drops its near-duplicates.
+    If there are not enough distinct companies to fill `limit`, the cap is
+    relaxed rather than returning a short list - a thin shortlist would
+    cost recall, which is Stage 1's whole job.
+    """
+    limit = len(rows) if limit is None else limit
+    seen: Counter = Counter()
+    out: list[dict] = []
+    overflow: list[dict] = []
+    for r in rows:
+        if len(out) >= limit:
+            break
+        co = (r.get("company") or "").casefold()
+        if seen[co] < per_company:
+            seen[co] += 1
+            out.append(r)
+        else:
+            overflow.append(r)
+    for r in overflow:
+        if len(out) >= limit:
+            break
+        out.append(r)
+    return out
 
 
 def recall(

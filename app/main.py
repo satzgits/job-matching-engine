@@ -28,12 +28,16 @@ from app.facets import (
 from app.insights import matched_skills, skill_gap
 from app.ratelimit import RateLimiter
 from app.rerank import rerank
-from app.retrieve import collapse_variants, recall
+from app.retrieve import collapse_variants, diversify, recall
 
-# Stage 1 asks the database for this many times recall_k rows, because
-# collapsing location variants removes some. Measured: a 100-row fetch
-# collapses to 80-95 distinct roles, so 2x comfortably refills 50.
-OVERFETCH = 2
+# Stage 1 asks the database for this many times recall_k rows, because two
+# passes then thin them out: collapsing location variants, and capping how
+# much of the shortlist one company may hold. 4x leaves enough to refill 50.
+OVERFETCH = 4
+
+# No employer may hold more than this many of the 50 candidates. Without
+# it, one company's boilerplate took up to 36% of the shortlist.
+MAX_PER_COMPANY = 3
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger(__name__)
@@ -191,7 +195,11 @@ def search(req: SearchRequest, request: Request) -> JSONResponse:
                 seniority=req.seniority or None,
                 conn=conn,
             )
-            candidates = collapse_variants(raw, limit=settings().recall_k)
+            # Merge the same role posted in several cities, then stop any
+            # one employer from dominating what the model gets to read.
+            merged = collapse_variants(raw)
+            candidates = diversify(merged, per_company=MAX_PER_COMPANY,
+                                   limit=settings().recall_k)
     except Exception as e:
         log.exception("stage 1 failed")
         return JSONResponse(

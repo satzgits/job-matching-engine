@@ -9,7 +9,7 @@
    "source": "greenhouse",
    "similarity": 0.3896174198617095,
    "score": 95,
-   "reason": "Backend Intern role at Lyft matches candidate's backend focus",
+   "reason": "The posting explicitly seeks a Backend Software Engineer Intern, matching your Python backend focus.",
    "verified": true,
    "vector_rank": 5,
    "rank_delta": 4,
@@ -26,49 +26,41 @@
    "source": "ashby",
    "similarity": 0.5368095316404393,
    "score": 92,
-   "reason": "Internship focuses on backend infrastructure, aligning with Python/Docker skills",
+   "reason": "It is a Search Backend Infra Engineer internship, aligning with your backend and infrastructure interests.",
    "verified": true,
    "vector_rank": 1,
    "rank_delta": -1,
    "other_locations": []
   },
   {
-   "job_id": 12192,
-   "title": "Software Engineering Intern",
-   "company": "Datadog",
-   "location": "Madrid, Spain",
-   "url": "https://careers.datadoghq.com/detail/8114161/?gh_jid=8114161",
-   "source": "greenhouse",
-   "similarity": 0.45344996452331543,
+   "job_id": 20375,
+   "title": "Software Engineering Intern – Data Ingestion & Platform Infrastructure (Warsaw, Summer 2027)",
+   "company": "Snowflake",
+   "location": "PL-Warsaw-Lixa C",
+   "url": "https://jobs.ashbyhq.com/snowflake/aada80b0-a940-4441-89c0-08d929db38a7",
+   "source": "ashby",
+   "similarity": 0.33792173862457275,
    "score": 88,
-   "reason": "Datadog internship involves building and scaling backend systems",
+   "reason": "The role focuses on Data Ingestion & Platform Infrastructure, which fits your backend and Docker experience.",
    "verified": true,
-   "vector_rank": 2,
-   "rank_delta": -1,
-   "other_locations": [
-    "Paris, France"
-   ]
+   "vector_rank": 18,
+   "rank_delta": 15,
+   "other_locations": []
   },
   {
-   "job_id": 1195,
-   "title": "Software Engineering Intern",
-   "company": "Databricks",
-   "location": "Belgrade, Serbia",
-   "url": "https://databricks.com/company/careers/open-positions/job?gh_jid=7640764002",
-   "source": "greenhouse",
-   "similarity": 0.42238155470004424,
+   "job_id": 20374,
+   "title": "Software Engineering Intern – Developer Platform (Warsaw, Summer 2027)",
+   "company": "Snowflake",
+   "location": "PL-Warsaw-Lixa C",
+   "url": "https://jobs.ashbyhq.com/snowflake/a1d72623-8c75-41ce-8980-760ffcbc050c",
+   "source": "ashby",
+   "similarity": 0.3274303078651428,
    "score": 86,
-   "reason": "Databricks internship works on backend services, matching candidate's stack",
+   "reason": "Developer Platform internship suggests backend work, suitable for your Python and FastAPI skills.",
    "verified": true,
-   "vector_rank": 3,
-   "rank_delta": -1,
-   "other_locations": [
-    "London, United Kingdom",
-    "Amsterdam, Netherlands",
-    "Berlin, Germany",
-    "Bellevue, Washington; Mountain View, California; San Francisco, California; Vancouver, Canada",
-    "Aarhus, Denmark"
-   ]
+   "vector_rank": 26,
+   "rank_delta": 22,
+   "other_locations": []
   },
   {
    "job_id": 13959,
@@ -79,26 +71,28 @@
    "source": "greenhouse",
    "similarity": 0.3535727262496948,
    "score": 84,
-   "reason": "MongoDB internship offers backend development experience across several locations",
+   "reason": "MongoDB’s Software Engineering Intern role targets backend development across its platform.",
    "verified": true,
-   "vector_rank": 13,
-   "rank_delta": 8,
+   "vector_rank": 11,
+   "rank_delta": 6,
    "other_locations": []
   },
   {
-   "job_id": 13605,
-   "title": "Software Engineer Internship (Summer 2027)",
-   "company": "Gusto",
-   "location": "New York, NY - Hybrid; San Francisco, CA - Hybrid",
-   "url": "https://job-boards.greenhouse.io/gusto/jobs/8415853",
+   "job_id": 12192,
+   "title": "Software Engineering Intern",
+   "company": "Datadog",
+   "location": "Madrid, Spain",
+   "url": "https://careers.datadoghq.com/detail/8114161/?gh_jid=8114161",
    "source": "greenhouse",
-   "similarity": 0.34378660749753154,
+   "similarity": 0.45344996452331543,
    "score": 82,
-   "reason": "Gusto software engineer internship targets backend development and uses common stack technologies",
+   "reason": "Datadog’s Software Engineering Intern position involves building and scaling backend systems.",
    "verified": true,
-   "vector_rank": 18,
-   "rank_delta": 12,
-   "other_locations": []
+   "vector_rank": 2,
+   "rank_delta": -4,
+   "other_locations": [
+    "Paris, France"
+   ]
   }
  ],
  "verified": true,
@@ -107,74 +101,74 @@
  "rejected": [
   {
    "job_id": 1199,
-   "reason": "New Grad position, not an internship suitable for a student",
+   "reason": "This is a New Grad position, not an internship, so seniority mismatches your student status.",
    "title": "Software Engineer - New Grad",
    "company": "Databricks",
    "location": "London, United Kingdom"
   },
   {
    "job_id": 13870,
-   "reason": "Frontend‑only internship, mismatched discipline",
+   "reason": "The role is a Frontend internship, which does not align with your backend focus.",
    "title": "Software Engineer Intern, Frontend (Summer 2027)",
    "company": "Lyft",
    "location": "Mexico City, Mexico"
   },
   {
-   "job_id": 16559,
-   "reason": "Graduate‑level backend engineer role, seniority exceeds internship level",
-   "title": "Backend Software Engineer - University Graduate 2027",
-   "company": "Verkada",
-   "location": "San Mateo, CA United States"
+   "job_id": 13778,
+   "reason": "It is a Data Engineer internship, emphasizing data pipelines rather than backend application development.",
+   "title": "Data Engineer Intern (Summer 2027)",
+   "company": "Lyft",
+   "location": "Toronto, Canada"
   }
  ],
  "skill_gap": [
   {
-   "skill": "Java",
-   "jobs": 3,
-   "share": 0.5
-  },
-  {
-   "skill": "Security",
-   "jobs": 3,
-   "share": 0.5
-  },
-  {
    "skill": "C++",
-   "jobs": 3,
-   "share": 0.5
-  },
-  {
-   "skill": "Testing",
-   "jobs": 3,
-   "share": 0.5
+   "jobs": 4,
+   "share": 0.67
   },
   {
    "skill": "AWS",
-   "jobs": 2,
-   "share": 0.33
-  },
-  {
-   "skill": "Distributed Systems",
-   "jobs": 2,
-   "share": 0.33
+   "jobs": 4,
+   "share": 0.67
   },
   {
    "skill": "Go",
-   "jobs": 2,
-   "share": 0.33
+   "jobs": 4,
+   "share": 0.67
   },
   {
-   "skill": "JavaScript",
-   "jobs": 2,
-   "share": 0.33
+   "skill": "Testing",
+   "jobs": 4,
+   "share": 0.67
+  },
+  {
+   "skill": "Distributed Systems",
+   "jobs": 3,
+   "share": 0.5
+  },
+  {
+   "skill": "Rust",
+   "jobs": 3,
+   "share": 0.5
+  },
+  {
+   "skill": "Observability",
+   "jobs": 3,
+   "share": 0.5
+  },
+  {
+   "skill": "Azure",
+   "jobs": 3,
+   "share": 0.5
   }
  ],
  "skills_matched": [
   "Python"
  ],
  "timing_ms": {
-  "stage1": 210.6,
-  "stage2": 4298.3
+  "stage1": 231.0,
+  "stage2": 5627.4
  },
  "profile": "I work with Python, FastAPI, PostgreSQL and Docker. I am looking for backend work. This is for an internship; I am still a student.",
  "picks": {

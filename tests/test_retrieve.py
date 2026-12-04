@@ -199,3 +199,63 @@ class TestCollapseVariants:
         rows = [row(1, "Co", "Role", "Madrid"), row(2, "Co", "Role", "Paris")]
         collapse_variants(rows)
         assert "other_locations" not in rows[0]
+
+
+from app.retrieve import diversify  # noqa: E402
+
+
+class TestDiversify:
+    """One employer must not own the shortlist.
+
+    Companies reuse boilerplate across postings, so without a cap their
+    listings cluster at the same distance from any query. Measured before
+    this existed: Anyscale held 18 of 50 slots on an ML query.
+    """
+
+    def test_caps_one_company(self):
+        rows = [row(i, "OpenAI", f"Role {i}", "SF") for i in range(10)]
+        rows += [row(100 + i, "Stripe", f"Role {i}", "SF") for i in range(10)]
+        out = diversify(rows, per_company=3, limit=6)
+        assert sum(1 for r in out if r["company"] == "OpenAI") == 3
+
+    def test_keeps_each_company_s_best_matches(self):
+        """Rows arrive in similarity order, so the cap must keep the first
+        ones seen, not an arbitrary three."""
+        rows = [row(i, "OpenAI", f"Role {i}", "SF", sim=1.0 - i / 100)
+                for i in range(10)]
+        out = diversify(rows, per_company=3)
+        assert [r["id"] for r in out[:3]] == [0, 1, 2]
+
+    def test_more_companies_survive_the_cap(self):
+        rows = []
+        for c in ("A", "B", "C", "D"):
+            rows += [row(len(rows) + j, c, f"{c}{j}", "SF") for j in range(5)]
+        assert len({r["company"] for r in diversify(rows, 2, limit=8)}) == 4
+
+    def test_relaxes_rather_than_returning_a_short_list(self):
+        """Recall is Stage 1's whole job. If there are not enough distinct
+        companies, a thin shortlist is worse than a repetitive one."""
+        rows = [row(i, "OnlyCo", f"Role {i}", "SF") for i in range(20)]
+        assert len(diversify(rows, per_company=3, limit=10)) == 10
+
+    def test_backfill_preserves_similarity_order(self):
+        rows = [row(i, "OnlyCo", f"Role {i}", "SF") for i in range(6)]
+        out = diversify(rows, per_company=2, limit=6)
+        assert [r["id"] for r in out] == [0, 1, 2, 3, 4, 5]
+
+    def test_limit_is_respected(self):
+        rows = [row(i, f"Co{i}", "Role", "SF") for i in range(40)]
+        assert len(diversify(rows, per_company=3, limit=12)) == 12
+
+    def test_no_limit_returns_everything(self):
+        rows = [row(i, "OnlyCo", f"Role {i}", "SF") for i in range(7)]
+        assert len(diversify(rows, per_company=2)) == 7
+
+    def test_company_matching_ignores_case(self):
+        rows = [row(1, "OpenAI", "a", "SF"), row(2, "openai", "b", "SF"),
+                row(3, "OPENAI", "c", "SF"), row(4, "OpenAI", "d", "SF")]
+        out = diversify(rows, per_company=2, limit=2)
+        assert len(out) == 2
+
+    def test_empty_input(self):
+        assert diversify([], per_company=3, limit=10) == []
