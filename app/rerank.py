@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from typing import Callable
 
@@ -93,6 +94,55 @@ def build_prompt(profile: str, candidates: list[dict], top_k: int) -> str:
 # --------------------------------------------------------------------------
 # LLM transport. Injectable so the guards can be tested without a key.
 # --------------------------------------------------------------------------
+# The free tier allows 8,000 tokens per minute and one search costs about
+# 7,150 of them, so two searches inside the same minute collide even
+# though neither is abusive. Groq says how long to wait; waiting is nearly
+# always better than failing, because the alternative the user sees is
+# vector-only order with no explanations.
+_RETRY_AFTER = re.compile(r"try again in ([0-9.]+)s")
+MAX_RATE_LIMIT_WAIT = 12.0
+
+
+def _call_with_backoff(client, s, prompt: str):
+    """One Groq call, waiting out a token-per-minute bounce if told to.
+
+    gpt-oss is a REASONING model: its chain of thought is billed as
+    completion tokens and burns this ceiling before a single character of
+    JSON appears. Measured on a 50-candidate prompt: 2,789 completion
+    tokens, of which the JSON itself was a few hundred. At the old ceiling
+    of 2,000 the model ran out mid-document and Groq rejected the whole
+    call - which read like a model-quality problem and was a budget one.
+
+    3,000 leaves room: prompt 4,298 + completion 3,000 = 7,298, inside the
+    8,000-per-minute free tier for a single search.
+    """
+    for attempt in range(2):
+        try:
+            return client.chat.completions.create(
+                model=s.groq_model,
+                messages=[
+                    {"role": "system", "content": SYSTEM},
+                    {"role": "user", "content": prompt},
+                ],
+                # Low but not zero: stable rankings, readable reasons.
+                temperature=0.2,
+                max_tokens=3000,
+                response_format={"type": "json_object"},
+            )
+        except Exception as e:
+            msg = str(e)
+            if attempt or "rate_limit_exceeded" not in msg:
+                raise
+            m = _RETRY_AFTER.search(msg)
+            # +0.5 s of slack: the window has to have actually rolled over,
+            # and coming back a hair early just burns the retry.
+            wait = min(float(m.group(1)) + 0.5 if m else 3.0,
+                       MAX_RATE_LIMIT_WAIT)
+            log.warning("groq TPM limit hit; waiting %.1fs and retrying", wait)
+            time.sleep(wait)
+    raise RuntimeError("unreachable")
+
+
 def groq_llm(prompt: str) -> str:
     """Call Groq in JSON mode. Raises on any transport failure."""
     from groq import Groq
@@ -103,17 +153,7 @@ def groq_llm(prompt: str) -> str:
 
     client = Groq(api_key=s.groq_api_key)
     t0 = time.perf_counter()
-    resp = client.chat.completions.create(
-        model=s.groq_model,
-        messages=[
-            {"role": "system", "content": SYSTEM},
-            {"role": "user", "content": prompt},
-        ],
-        # Low but not zero: stable rankings, natural-sounding reasons.
-        temperature=0.2,
-        max_tokens=2000,
-        response_format={"type": "json_object"},
-    )
+    resp = _call_with_backoff(client, s, prompt)
     dt = (time.perf_counter() - t0) * 1000
     u = resp.usage
     # Logging tokens per request is what makes cost measurable later.
@@ -212,8 +252,18 @@ def rerank(
             log.warning("rerank attempt %d: bad output: %s", attempt + 1, e)
             continue
         except Exception as e:
-            # Transport failure (no key, network, rate limit). Retrying the
-            # same call will not help.
+            # Not every non-parse error is terminal. Groq rejects a
+            # truncated or malformed document server-side with
+            # json_validate_failed, which never reaches parse_and_validate
+            # but IS the model's fault and is worth one more try - the
+            # chain of thought varies in length between calls.
+            if "json_validate_failed" in str(e) or "failed_generation" in str(e):
+                last_error = e
+                log.warning("rerank attempt %d: server rejected the JSON: %s",
+                            attempt + 1, str(e)[:160])
+                continue
+            # A real transport failure (no key, network, rate limit).
+            # Retrying the same call immediately will not help.
             log.warning("rerank transport failed: %s: %s", type(e).__name__, e)
             last_error = e
             break

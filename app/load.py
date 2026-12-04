@@ -103,16 +103,36 @@ def load(jobs: list[dict], dry_run: bool = False) -> dict:
         cur.executemany(UPSERT, rows)
         print(f"  upserted {len(rows)} rows in {time.perf_counter() - t0:.1f}s")
 
-        # Soft expiry: anything not seen in THIS run is no longer on its
-        # board. Mark it inactive rather than deleting - a board being down
-        # looks identical to a job being filled, and keeping the row keeps
-        # the history.
+        # Soft expiry, scoped to companies we actually heard from.
+        #
+        # The naive version - deactivate everything not seen in this run -
+        # cost 2,011 postings and 189 of 327 companies in a single refresh,
+        # because a handful of boards happened to time out. A board being
+        # down is indistinguishable from every one of its jobs being
+        # filled, and the naive rule resolves that ambiguity the damaging
+        # way: it silently empties the index while the site is live.
+        #
+        # So a posting is only retired if its employer's board answered
+        # THIS run and no longer lists it. If Stripe's board 404s, Stripe's
+        # jobs are left exactly as they were.
+        seen_companies = sorted({j["company"] for j in jobs if j.get("company")})
         cur.execute(
             "UPDATE jobs SET is_active = FALSE "
-            "WHERE is_active AND last_seen_at < %s",
-            (db_now,),
+            "WHERE is_active AND last_seen_at < %s AND company = ANY(%s)",
+            (db_now, seen_companies),
         )
         stats["deactivated"] = cur.rowcount
+
+        # Long-stop, so a board that goes away for good does not leave its
+        # postings advertised forever. Two weeks is comfortably longer than
+        # any outage worth riding out, and short enough that nobody applies
+        # to something long gone.
+        cur.execute(
+            "UPDATE jobs SET is_active = FALSE "
+            "WHERE is_active AND last_seen_at < NOW() - INTERVAL '14 days'",
+        )
+        stats["expired_14d"] = cur.rowcount
+        stats["companies_seen"] = len(seen_companies)
 
         conn.commit()
 
