@@ -14,6 +14,7 @@ you 50 that already qualify.
 from __future__ import annotations
 
 import argparse
+import re
 import time
 
 from app.config import settings
@@ -24,6 +25,78 @@ from app.embed import embed_query
 # average 6,000 chars; 50 of those would blow the context window and the
 # budget.
 SNIPPET_CHARS = 1200
+
+
+# A trailing "(Summer 2027 - Toronto)" or "(Remote)" is a location tag, not
+# part of the role. Stripped so the same job posted in six cities collapses
+# to one entry.
+_TRAILING_PAREN = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]\s*$")
+
+
+def clean_title(title: str, location: str = "") -> str:
+    """The role with location decoration removed, original case kept.
+
+    Both passes repeat until nothing more comes off, because the tags
+    stack: "Intern (2027 Start) - Belgrade" needs the dash segment gone
+    before the parenthetical is even at the end of the string.
+    """
+    t = (title or "").strip()
+    prev = None
+    while prev != t:
+        prev = t
+        # "... - Belgrade" only when Belgrade really is this row's
+        # location, so a genuine title like "Engineer - Backend" survives.
+        if " - " in t and location:
+            head, _, tail = t.rpartition(" - ")
+            if head and tail and tail.strip().casefold() in location.casefold():
+                t = head.strip()
+        t = _TRAILING_PAREN.sub("", t).strip()
+    return t or (title or "").strip()
+
+
+def _norm_title(title: str, location: str = "") -> str:
+    return clean_title(title, location).casefold()
+
+
+def collapse_variants(rows: list[dict], limit: int | None = None) -> list[dict]:
+    """Merge one role posted in several cities into a single candidate.
+
+    Datadog posts "Software Engineering Intern" in Madrid and in Paris.
+    They are genuinely two rows - different ids, different URLs - so dedup
+    by fingerprint correctly keeps both. But handing both to the re-ranker
+    spends two of its fifty slots on one job, and showing both spends two
+    of the ten a person reads.
+
+    Collapsing happens BEFORE the re-rank, so the model gets fifty distinct
+    roles instead of fifty rows. The dropped locations are kept on the
+    survivor rather than thrown away.
+    """
+    best: dict = {}
+    order: list[dict] = []
+    for r in rows:
+        key = ((r.get("company") or "").casefold(),
+               _norm_title(r.get("title") or "", r.get("location") or ""))
+        if key in best:
+            e = best[key]
+            loc = r.get("location")
+            if loc and loc != e["location"] and loc not in e["other_locations"]:
+                e["other_locations"].append(loc)
+            continue
+        if limit is not None and len(order) >= limit:
+            # Past the limit, keep folding locations into entries already
+            # chosen but stop introducing new roles.
+            continue
+        e = dict(r)
+        e["other_locations"] = []
+        best[key] = e
+        order.append(e)
+
+    # A merged entry stands for several cities, so a title still reading
+    # "- Belgrade" next to "Belgrade +4" would be actively misleading.
+    for e in order:
+        if e["other_locations"]:
+            e["title"] = clean_title(e["title"], e.get("location") or "")
+    return order
 
 
 def recall(

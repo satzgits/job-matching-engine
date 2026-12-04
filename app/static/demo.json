@@ -1,88 +1,104 @@
 {
  "results": [
   {
-   "job_id": 2960,
-   "title": "Internship - Search Machine Learning Engineer",
-   "company": "Perplexity",
-   "location": "London",
-   "url": "https://jobs.ashbyhq.com/Perplexity/71168628-1998-47d3-87a9-be7bc56a430d",
-   "source": "ashby",
-   "similarity": 0.31360574798515684,
+   "job_id": 13869,
+   "title": "Software Engineer Intern, Backend",
+   "company": "Lyft",
+   "location": "Toronto, Canada",
+   "url": "https://app.careerpuck.com/job-board/lyft/job/8767710002?gh_jid=8767710002",
+   "source": "greenhouse",
+   "similarity": 0.3896174198617095,
    "score": 95,
-   "reason": "Internship role focused on search ML and ranking aligns with your interest in text understanding and evaluating model output.",
+   "reason": "Backend Intern role at Lyft matches candidate's backend focus",
    "verified": true,
-   "vector_rank": 42,
-   "rank_delta": 41
+   "vector_rank": 5,
+   "rank_delta": 4,
+   "other_locations": [
+    "Mexico City, Mexico"
+   ]
   },
   {
-   "job_id": 2951,
-   "title": "Member of Technical Staff (Search Quality Analyst)",
+   "job_id": 2945,
+   "title": "Internship - Search Backend Infra Engineer",
    "company": "Perplexity",
    "location": "Belgrade (Remote)",
-   "url": "https://jobs.ashbyhq.com/Perplexity/3b349a2f-360e-44e6-a57d-6a87bc3016a7",
+   "url": "https://jobs.ashbyhq.com/Perplexity/be94e89b-89d5-4f2a-a58b-7929c8d97f92",
    "source": "ashby",
-   "similarity": 0.3553863340155705,
-   "score": 85,
-   "reason": "Search Quality Analyst role involves designing metrics and data pipelines to measure search performance, matching your evaluation focus.",
-   "verified": true,
-   "vector_rank": 8,
-   "rank_delta": 6
-  },
-  {
-   "job_id": 2292,
-   "title": "Software Engineer, Implicit Signals",
-   "company": "OpenAI",
-   "location": "San Francisco (Remote)",
-   "url": "https://jobs.ashbyhq.com/openai/c7bcdaec-9714-44b0-8ba8-adc824594b54",
-   "source": "ashby",
-   "similarity": 0.31526901539933716,
-   "score": 80,
-   "reason": "Implicit Signals team builds classification and evaluation systems for model behavior, fitting your NLP and measurement interests.",
-   "verified": true,
-   "vector_rank": 40,
-   "rank_delta": 37
-  },
-  {
-   "job_id": 4262,
-   "title": "Software Engineer - Python Backend",
-   "company": "Schubergphilis",
-   "location": "Schiphol-Rijk",
-   "url": "https://www.arbeitnow.nl/jobs/companies/schubergphilis/software-engineer-python-backend-schiphol-rijk-315200",
-   "source": "arbeitnow",
-   "similarity": 0.3186095966151753,
-   "score": 70,
-   "reason": "Python Backend position requires Python and database work, suitable for an early‑career candidate.",
-   "verified": true,
-   "vector_rank": 34,
-   "rank_delta": 30
-  },
-  {
-   "job_id": 2676,
-   "title": "Software Engineer - Data Infrastructure",
-   "company": "Mercor",
-   "location": "San Francisco",
-   "url": "https://jobs.ashbyhq.com/mercor/415d2ee3-44b9-40e5-ab4b-04340faa3872",
-   "source": "ashby",
-   "similarity": 0.3274055729975278,
-   "score": 65,
-   "reason": "Data Infrastructure role works on data pipelines and storage, leveraging your Python and database skills.",
-   "verified": true,
-   "vector_rank": 24,
-   "rank_delta": 19
-  },
-  {
-   "job_id": 479,
-   "title": "Software Engineer, Tokens and Prompt Structures",
-   "company": "Anthropic",
-   "location": "San Francisco, CA | New York City, NY",
-   "url": "https://job-boards.greenhouse.io/anthropic/jobs/5421263008",
-   "source": "greenhouse",
-   "similarity": 0.4952040326108855,
-   "score": 60,
-   "reason": "Tokens and Prompt Structures engineering deals with text representations, relevant to your NLP focus.",
+   "similarity": 0.5368095316404393,
+   "score": 92,
+   "reason": "Internship focuses on backend infrastructure, aligning with Python/Docker skills",
    "verified": true,
    "vector_rank": 1,
-   "rank_delta": -5
+   "rank_delta": -1,
+   "other_locations": []
+  },
+  {
+   "job_id": 12192,
+   "title": "Software Engineering Intern",
+   "company": "Datadog",
+   "location": "Madrid, Spain",
+   "url": "https://careers.datadoghq.com/detail/8114161/?gh_jid=8114161",
+   "source": "greenhouse",
+   "similarity": 0.45344996452331543,
+   "score": 88,
+   "reason": "Datadog internship involves building and scaling backend systems",
+   "verified": true,
+   "vector_rank": 2,
+   "rank_delta": -1,
+   "other_locations": [
+    "Paris, France"
+   ]
+  },
+  {
+   "job_id": 1195,
+   "title": "Software Engineering Intern",
+   "company": "Databricks",
+   "location": "Belgrade, Serbia",
+   "url": "https://databricks.com/company/careers/open-positions/job?gh_jid=7640764002",
+   "source": "greenhouse",
+   "similarity": 0.42238155470004424,
+   "score": 86,
+   "reason": "Databricks internship works on backend services, matching candidate's stack",
+   "verified": true,
+   "vector_rank": 3,
+   "rank_delta": -1,
+   "other_locations": [
+    "London, United Kingdom",
+    "Amsterdam, Netherlands",
+    "Berlin, Germany",
+    "Bellevue, Washington; Mountain View, California; San Francisco, California; Vancouver, Canada",
+    "Aarhus, Denmark"
+   ]
+  },
+  {
+   "job_id": 13959,
+   "title": "2027 - Software Engineering Intern, AMER",
+   "company": "MongoDB",
+   "location": "Austin; New York City; San Francisco",
+   "url": "https://www.mongodb.com/careers/job/?gh_jid=8209134",
+   "source": "greenhouse",
+   "similarity": 0.3535727262496948,
+   "score": 84,
+   "reason": "MongoDB internship offers backend development experience across several locations",
+   "verified": true,
+   "vector_rank": 13,
+   "rank_delta": 8,
+   "other_locations": []
+  },
+  {
+   "job_id": 13605,
+   "title": "Software Engineer Internship (Summer 2027)",
+   "company": "Gusto",
+   "location": "New York, NY - Hybrid; San Francisco, CA - Hybrid",
+   "url": "https://job-boards.greenhouse.io/gusto/jobs/8415853",
+   "source": "greenhouse",
+   "similarity": 0.34378660749753154,
+   "score": 82,
+   "reason": "Gusto software engineer internship targets backend development and uses common stack technologies",
+   "verified": true,
+   "vector_rank": 18,
+   "rank_delta": 12,
+   "other_locations": []
   }
  ],
  "verified": true,
@@ -90,30 +106,30 @@
  "candidates_considered": 50,
  "rejected": [
   {
-   "job_id": 540,
-   "reason": "Staff+ Software Engineer role is senior level, mismatching your early‑career status.",
-   "title": "Staff+ Software Engineer, Memory & Search",
-   "company": "Anthropic",
-   "location": "New York City, NY; New York City, NY | Seattle, WA; Remote-Friendly, United States; San Francisco, CA | New York City, NY | Seattle, WA"
+   "job_id": 1199,
+   "reason": "New Grad position, not an internship suitable for a student",
+   "title": "Software Engineer - New Grad",
+   "company": "Databricks",
+   "location": "London, United Kingdom"
   },
   {
-   "job_id": 2025,
-   "reason": "Research Engineer / Scientist position is senior research role, exceeding your experience level.",
-   "title": "Research Engineer / Research Scientist, Post-Training — Collective Alignment (User Signals)",
-   "company": "OpenAI",
-   "location": "San Francisco"
+   "job_id": 13870,
+   "reason": "Frontend‑only internship, mismatched discipline",
+   "title": "Software Engineer Intern, Frontend (Summer 2027)",
+   "company": "Lyft",
+   "location": "Mexico City, Mexico"
   },
   {
-   "job_id": 1891,
-   "reason": "Principal Software Engineer is a senior leadership role, not suitable for a graduating candidate.",
-   "title": "Principal Software Engineer, ChatGPT Education and Learning",
-   "company": "OpenAI",
-   "location": "San Francisco"
+   "job_id": 16559,
+   "reason": "Graduate‑level backend engineer role, seniority exceeds internship level",
+   "title": "Backend Software Engineer - University Graduate 2027",
+   "company": "Verkada",
+   "location": "San Mateo, CA United States"
   }
  ],
  "skill_gap": [
   {
-   "skill": "LLM",
+   "skill": "Java",
    "jobs": 3,
    "share": 0.5
   },
@@ -123,12 +139,32 @@
    "share": 0.5
   },
   {
-   "skill": "Rust",
+   "skill": "C++",
+   "jobs": 3,
+   "share": 0.5
+  },
+  {
+   "skill": "Testing",
+   "jobs": 3,
+   "share": 0.5
+  },
+  {
+   "skill": "AWS",
    "jobs": 2,
    "share": 0.33
   },
   {
-   "skill": "SQL",
+   "skill": "Distributed Systems",
+   "jobs": 2,
+   "share": 0.33
+  },
+  {
+   "skill": "Go",
+   "jobs": 2,
+   "share": 0.33
+  },
+  {
+   "skill": "JavaScript",
    "jobs": 2,
    "share": 0.33
   }
@@ -137,9 +173,22 @@
   "Python"
  ],
  "timing_ms": {
-  "stage1": 31.9,
-  "stage2": 10707.5
+  "stage1": 210.6,
+  "stage2": 4298.3
  },
- "profile": "I like making computers understand what text actually means rather than matching words. I enjoy work where you measure whether the output got better instead of guessing. Comfortable with Python and databases. Early career, graduating soon.",
+ "profile": "I work with Python, FastAPI, PostgreSQL and Docker. I am looking for backend work. This is for an internship; I am still a student.",
+ "picks": {
+  "skills": [
+   "Python",
+   "FastAPI",
+   "PostgreSQL",
+   "Docker"
+  ],
+  "roles": [
+   "backend"
+  ],
+  "level": "intern",
+  "free_text": ""
+ },
  "ran_at": "4 Dec 2026"
 }

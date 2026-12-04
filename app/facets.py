@@ -66,6 +66,28 @@ SENIORITY_LABELS = {
 }
 SENIORITY_ORDER = ["intern", "junior", "mid", "senior", "lead"]
 
+# Role families, matched against the title.
+#
+# These are PREFERENCES, not rules: picking "Machine learning" shapes the
+# query that gets embedded, it does not add a WHERE clause. retrieve.py
+# makes the same distinction and for the same reason - turning a fuzzy
+# interest into a hard filter silently hides good matches. Level, company,
+# board and location are rules, so those do filter.
+ROLE_FAMILIES = [
+    ("backend",    "Backend",          r"back.?end|server.?side|\yapi\y|platform engineer"),
+    ("frontend",   "Frontend",         r"front.?end|\yui\y|web engineer|javascript|react"),
+    ("fullstack",  "Full stack",       r"full.?stack"),
+    ("ml",         "Machine learning", r"machine learning|\yml\y|deep learning|\yai\y engineer"),
+    ("research",   "Research",         r"research (scientist|engineer)|\yresearcher\y"),
+    ("data",       "Data",             r"\ydata\y|analytics|business intelligence"),
+    ("infra",      "Infrastructure",   r"infrastructure|platform|\ysre\y|devops|reliability|cloud"),
+    ("security",   "Security",         r"security|cryptograph|trust & safety|privacy"),
+    ("mobile",     "Mobile",           r"\yios\y|android|mobile"),
+    ("search",     "Search & ranking", r"search|ranking|retrieval|recommendation|relevance"),
+    ("product",    "Product",          r"product manager|product owner"),
+    ("design",     "Design",           r"designer|\yux\y|\yui/ux\y"),
+]
+
 SOURCE_LABELS = {
     "greenhouse": "Greenhouse",
     "ashby": "Ashby",
@@ -85,7 +107,7 @@ _STOP_TITLE_WORDS = {
 _lock = threading.Lock()
 _skill_lock = threading.Lock()
 _cache: dict = {"built_at": 0.0, "suggest": None, "matrix": None,
-                "skills": None, "skills_state": "cold"}
+                "skills": None, "skills_state": "cold", "roles": []}
 
 
 # ---------------------------------------------------------------------------
@@ -127,6 +149,17 @@ def _build_core(conn) -> tuple[list[dict], list[tuple]]:
     for w, n in word.most_common(120):
         out.append({"value": w, "kind": "role", "count": n,
                     "label": w.title(), "hint": "in job titles"})
+
+    # Role-family counts, for the picker chips. Python-side regex over
+    # ~4,300 short titles is a few milliseconds; it does not need SQL.
+    roles = []
+    for key, label, pat in ROLE_FAMILIES:
+        rx = re.compile(pat.replace(r"\y", r"\b"), re.I)
+        n = sum(1 for r in rows if rx.search(r[5] or ""))
+        if n:
+            roles.append({"value": key, "label": label, "count": n})
+    roles.sort(key=lambda d: -d["count"])
+    _cache["roles"] = roles
 
     out.sort(key=lambda d: -d["count"])
     return out, matrix
@@ -250,6 +283,62 @@ def suggest(q: str, limit: int = 8) -> list[dict]:
         if len(out) >= limit:
             break
     return out
+
+
+def vocab(top_skills: int = 28) -> dict:
+    """The clickable vocabulary: skills and role families, with counts.
+
+    Everything offered here is drawn from the live index, so a chip that
+    reads "Python 1,145" means 1,145 postings genuinely say Python. There
+    is no hand-written list of fashionable technologies.
+    """
+    _fresh()
+    skills = sorted(_cache["skills"] or [], key=lambda d: -d["count"])
+    return {
+        "skills": [{"value": s["value"], "label": s["label"],
+                    "count": s["count"]} for s in skills[:top_skills]],
+        "roles": _cache["roles"],
+        "levels": [{"value": k, "label": SENIORITY_LABELS[k]}
+                   for k in SENIORITY_ORDER],
+        "skills_ready": _cache["skills_state"] == "ready",
+    }
+
+
+def compose_profile(skills: list[str], roles: list[str], level: str | None,
+                    free_text: str = "") -> str:
+    """Turn picked chips into a sentence to embed.
+
+    The chips cannot be fed to the model as a bare list: the embedding
+    model was trained on prose, and "Python PostgreSQL backend" embeds
+    noticeably worse than a sentence saying the same thing. Composing it
+    also means the user can SEE the exact text being searched, which a
+    hidden structured query would not give them.
+    """
+    bits = []
+    if skills:
+        s = skills[:12]
+        joined = s[0] if len(s) == 1 else ", ".join(s[:-1]) + " and " + s[-1]
+        bits.append(f"I work with {joined}.")
+    if roles:
+        labels = {k: lab for k, lab, _ in ROLE_FAMILIES}
+        named = [labels.get(r, r).lower() for r in roles[:4]]
+        joined = named[0] if len(named) == 1 else \
+            ", ".join(named[:-1]) + " and " + named[-1]
+        bits.append(f"I am looking for {joined} work.")
+    if level:
+        phrase = {
+            "intern": "This is for an internship; I am still a student.",
+            "junior": "I am early career, looking for a junior role.",
+            "mid": "I have a few years of experience, looking for a mid-level role.",
+            "senior": "I am experienced, looking for a senior role.",
+            "lead": "I am looking for a staff, lead or principal role.",
+        }.get(level)
+        if phrase:
+            bits.append(phrase)
+    free_text = (free_text or "").strip()
+    if free_text:
+        bits.append(free_text)
+    return " ".join(bits)
 
 
 # ---------------------------------------------------------------------------

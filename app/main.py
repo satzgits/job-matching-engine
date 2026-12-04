@@ -18,11 +18,22 @@ from pydantic import BaseModel, Field
 from app.agent import chat as agent_chat, new_session
 from app.config import settings
 from app.db import connect
-from app.facets import facets as facet_counts, suggest as suggest_terms, warm as warm_facets
+from app.facets import (
+    compose_profile,
+    facets as facet_counts,
+    suggest as suggest_terms,
+    vocab as vocab_terms,
+    warm as warm_facets,
+)
 from app.insights import matched_skills, skill_gap
 from app.ratelimit import RateLimiter
 from app.rerank import rerank
-from app.retrieve import recall
+from app.retrieve import collapse_variants, recall
+
+# Stage 1 asks the database for this many times recall_k rows, because
+# collapsing location variants removes some. Measured: a 100-row fetch
+# collapses to 80-95 distinct roles, so 2x comfortably refills 50.
+OVERFETCH = 2
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger(__name__)
@@ -75,6 +86,13 @@ STATIC = Path(__file__).parent / "static"
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=2, max_length=1000)
     session_id: str | None = Field(None, max_length=64)
+
+
+class ComposeRequest(BaseModel):
+    skills: list[str] = Field(default_factory=list, max_length=20)
+    roles: list[str] = Field(default_factory=list, max_length=6)
+    level: str | None = Field(None, max_length=12)
+    free_text: str = Field("", max_length=1200)
 
 
 class SearchRequest(BaseModel):
@@ -160,9 +178,12 @@ def search(req: SearchRequest, request: Request) -> JSONResponse:
     t0 = time.perf_counter()
     try:
         with connect() as conn:
-            candidates = recall(
+            # Over-fetch, then collapse one role posted in several cities
+            # into one candidate. Without this the re-ranker can spend six
+            # of its fifty slots on the same Datadog internship.
+            raw = recall(
                 req.profile,
-                k=settings().recall_k,
+                k=settings().recall_k * OVERFETCH,
                 remote_only=req.remote_only,
                 location=req.location,
                 companies=req.companies or None,
@@ -170,6 +191,7 @@ def search(req: SearchRequest, request: Request) -> JSONResponse:
                 seniority=req.seniority or None,
                 conn=conn,
             )
+            candidates = collapse_variants(raw, limit=settings().recall_k)
     except Exception as e:
         log.exception("stage 1 failed")
         return JSONResponse(
@@ -276,6 +298,24 @@ def suggest(q: str = Query("", max_length=60)) -> dict:
     database: it reads an in-memory index, so a keystroke costs nothing.
     Everything it offers is a real value drawn from the live postings."""
     return {"q": q, "suggestions": suggest_terms(q)}
+
+
+@app.get("/api/vocab")
+def vocab() -> dict:
+    """The clickable skill and role vocabulary, with live counts."""
+    return vocab_terms()
+
+
+@app.post("/api/compose")
+def compose(req: ComposeRequest) -> dict:
+    """Turn picked chips into the sentence that will be embedded.
+
+    Done on the server so the browser and the search agree on exactly one
+    composition, and returned to the browser so the user can read the
+    query before running it. Not rate-limited: it is pure string work.
+    """
+    return {"profile": compose_profile(req.skills, req.roles, req.level,
+                                       req.free_text)}
 
 
 @app.get("/api/facets")

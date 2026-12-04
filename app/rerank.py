@@ -165,6 +165,7 @@ def fallback(candidates: list[dict], top_k: int) -> list[SearchResult]:
             location=c["location"], url=c.get("url") or "",
             source=c.get("source") or "", similarity=float(c["similarity"]),
             score=None, reason=None, verified=False,
+            other_locations=c.get("other_locations") or [],
         )
         for c in candidates[:top_k]
     ]
@@ -237,6 +238,7 @@ def rerank(
                 vector_rank=vr,
                 # positive = the LLM promoted it above where vectors had it
                 rank_delta=(vr - new_rank) if vr else None,
+                other_locations=c.get("other_locations") or [],
             ))
         # Rejections are attached for the caller; they are informational
         # and never affect the returned ranking.

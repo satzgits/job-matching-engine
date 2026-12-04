@@ -112,8 +112,36 @@ textarea:focus{outline:none; border-color:var(--accent);
                box-shadow:0 0 0 3px var(--accent-soft)}
 textarea::placeholder{color:var(--muted)}
 
+/* chip picker */
+.pick{margin:0 0 18px}
+.pick-h{display:flex; align-items:baseline; gap:10px; margin:0 0 9px}
+.pick h5{margin:0; font-size:12px; letter-spacing:.07em; text-transform:uppercase;
+         color:var(--muted); font-weight:500}
+.pick-n{font-size:11.5px; color:var(--muted)}
+.chipgrid{display:flex; flex-wrap:wrap; gap:6px}
+.chip{border:1px solid var(--rule); background:var(--paper); color:var(--body);
+      border-radius:4px; padding:5px 10px; font:inherit; font-size:13px;
+      cursor:pointer; display:inline-flex; align-items:center; gap:7px}
+.chip:hover{border-color:var(--accent); color:var(--accent)}
+.chip .n{font-size:11px; color:var(--muted); font-family:"IBM Plex Mono",monospace}
+.chip[aria-pressed="true"]{background:var(--accent); color:var(--on-accent);
+                           border-color:var(--accent)}
+.chip[aria-pressed="true"]:hover{background:var(--accent-ink); color:var(--on-accent)}
+.chip[aria-pressed="true"] .n{color:inherit; opacity:.7}
+.opt-note{text-transform:none; letter-spacing:0; font-weight:400; color:var(--muted);
+          margin-left:7px; font-size:11.5px}
+.tawrap{position:relative}
+.preview{margin:14px 0 0; padding:11px 13px; background:var(--paper);
+         border:1px solid var(--rule); border-left:2px solid var(--accent);
+         border-radius:4px}
+.preview-l{display:block; font-size:10.5px; letter-spacing:.07em;
+           text-transform:uppercase; color:var(--muted); margin-bottom:5px}
+.preview q{font-size:14px; color:var(--ink); quotes:"\201C" "\201D"; line-height:1.5}
+.preview.empty q{color:var(--muted); font-style:italic}
+
 /* typeahead */
-.ta{position:absolute; z-index:30; left:22px; right:22px; max-width:520px;
+.ta{position:absolute; z-index:30; left:0; right:0; top:100%; margin-top:4px;
+    max-width:520px;
     background:var(--card); border:1px solid var(--rule); border-radius:5px;
     box-shadow:var(--shadow); overflow:hidden; display:none}
 .ta.on{display:block}
@@ -195,6 +223,7 @@ textarea::placeholder{color:var(--muted)}
 .tag{font-size:12px; color:var(--muted); border:1px solid var(--rule); border-radius:3px;
      padding:1.5px 7px}
 .tag.co{color:var(--ink); font-weight:500}
+.tag .plus{color:var(--accent); font-weight:500; cursor:help; margin-left:4px}
 .tag.mono{font-family:"IBM Plex Mono",monospace}
 .delta{font-size:11.5px; padding:1.5px 7px; border-radius:3px; font-weight:500}
 .delta.up{color:var(--up); background:var(--accent-soft)}
@@ -302,11 +331,34 @@ footer a{color:var(--accent)}
   <section id="paneSearch">
     <div class="panel search-grid">
       <div class="compose">
-        <label class="lbl" for="profile">Your profile</label>
-        <textarea id="profile" autocomplete="off" spellcheck="false"
-          placeholder="Final-year CS student graduating 2027. Python, FastAPI, Postgres, Docker. Built RAG pipelines and an LLM agent. Looking for a software or ML internship."></textarea>
-        <div class="ta" id="ta" role="listbox" aria-label="Suggestions"></div>
+        <div class="pick">
+          <div class="pick-h">
+            <h5>Your stack</h5>
+            <span class="pick-n" id="skillsReady"></span>
+          </div>
+          <div class="chipgrid" id="gSkills"></div>
+          <button class="more" id="moreSkills" type="button">Show more</button>
+        </div>
+
+        <div class="pick">
+          <div class="pick-h"><h5>What you want to work on</h5></div>
+          <div class="chipgrid" id="gRoles"></div>
+        </div>
+
+        <label class="lbl" for="profile">In your own words
+          <span class="opt-note">optional, but it helps</span></label>
+        <div class="tawrap">
+          <textarea id="profile" autocomplete="off" spellcheck="false"
+            placeholder="Anything the chips above don&rsquo;t cover &mdash; what you have built, what you are avoiding, how soon you can start."></textarea>
+          <div class="ta" id="ta" role="listbox" aria-label="Suggestions"></div>
+        </div>
         <div class="examples" id="examples"></div>
+
+        <div class="preview" id="preview">
+          <span class="preview-l">This is what gets searched</span>
+          <q id="previewText">Pick a few chips above, or write a sentence.</q>
+        </div>
+
         <button class="go" id="go">Find matches</button>
         <p class="kbd">Suggestions as you type &middot; <b>Tab</b> to accept &middot;
            <b>Ctrl</b>+<b>Enter</b> to search</p>
@@ -512,6 +564,9 @@ document.addEventListener("change", e => {
     const set = F[el.dataset.g];
     if (el.checked) set.add(el.value); else set.delete(el.value);
     refreshFacets();
+    /* Level is a hard filter, but naming it in the query as well helps the
+       re-ranking model penalise seniority mismatch. */
+    if (el.dataset.g === "seniority") recompose();
   } else if (el.id === "remote"){
     F.remote = el.checked;
     refreshFacets();
@@ -534,6 +589,93 @@ $("#reset").onclick = () => {
   refreshFacets();
 };
 refreshFacets();
+
+/* ===================== the chip picker ===================== */
+/* Skills and roles are PREFERENCES: they shape the sentence that gets
+   embedded, they do not add a WHERE clause. Level, company, board and
+   location are rules, so those live in the rail and do filter. Turning a
+   fuzzy interest into a hard filter silently hides good matches. */
+const P = { skills:new Set(), roles:new Set() };
+let vocabData = null, showAllSkills = false, composed = "";
+
+function chip(group, o){
+  const on = P[group].has(o.value);
+  return '<button type="button" class="chip" data-p="' + group + '" value="'
+    + esc(o.value) + '" aria-pressed="' + on + '">'
+    + esc(o.label)
+    + (o.count ? '<span class="n">' + nf(o.count) + "</span>" : "")
+    + "</button>";
+}
+
+function paintChips(){
+  if (!vocabData) return;
+  const sk = showAllSkills ? vocabData.skills : vocabData.skills.slice(0, 14);
+  /* A skill already picked must stay on screen even if it is outside the
+     visible slice, or there would be no way to unpick it. */
+  const shown = new Set(sk.map(s => s.value));
+  const extra = Array.from(P.skills).filter(s => !shown.has(s))
+    .map(s => ({value:s, label:s, count:0}));
+  $("#gSkills").innerHTML = sk.concat(extra).map(o => chip("skills", o)).join("");
+  $("#gRoles").innerHTML = vocabData.roles.map(o => chip("roles", o)).join("");
+  $("#moreSkills").textContent = showAllSkills ? "Show fewer" : "Show more";
+  $("#moreSkills").style.display = vocabData.skills.length > 14 ? "" : "none";
+}
+
+function loadVocab(){
+  fetch("/api/vocab").then(r => r.json()).then(d => {
+    vocabData = d;
+    $("#skillsReady").textContent = d.skills_ready ? ""
+      : "reading the postings…";
+    paintChips();
+    recompose();
+    /* The skill counts are built on a background thread because the scan
+       takes ~28 s. Check back once rather than polling forever. */
+    if (!d.skills_ready) setTimeout(loadVocab, 9000);
+  }).catch(() => {});
+}
+loadVocab();
+
+$("#moreSkills").onclick = () => { showAllSkills = !showAllSkills; paintChips(); };
+
+document.addEventListener("click", e => {
+  const b = e.target.closest(".chip[data-p]");
+  if (!b) return;
+  const set = P[b.dataset.p];
+  if (set.has(b.value)) set.delete(b.value); else set.add(b.value);
+  paintChips();
+  recompose();
+});
+
+/* The composition happens on the server so the browser and the search
+   agree on exactly one wording, and it is shown back so you can read the
+   query before you run it. */
+let composeTimer = null;
+function recompose(){
+  clearTimeout(composeTimer);
+  composeTimer = setTimeout(() => {
+    const level = (F.seniority.size === 1) ? Array.from(F.seniority)[0] : null;
+    fetch("/api/compose", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        skills: Array.from(P.skills),
+        roles: Array.from(P.roles),
+        level: level,
+        free_text: $("#profile").value.trim()
+      })
+    }).then(r => r.json()).then(d => {
+      composed = d.profile || "";
+      const box = $("#preview");
+      if (composed){
+        $("#previewText").textContent = composed;
+        box.classList.remove("empty");
+      } else {
+        $("#previewText").textContent = "Pick a few chips above, or write a sentence.";
+        box.classList.add("empty");
+      }
+    }).catch(() => {});
+  }, 180);
+}
 
 /* ===================== typeahead ===================== */
 /* The profile box is free text, so a suggestion applies to the word at the
@@ -579,8 +721,10 @@ function accept(i){
   profile.focus();
   profile.setSelectionRange(pos, pos);
   closeTa();
+  recompose();
 }
 profile.addEventListener("input", () => {
+  recompose();
   const w = wordAtCaret();
   taWord = w;
   if (!w){ closeTa(); return; }
@@ -635,6 +779,7 @@ $("#examples").addEventListener("click", e => {
   if (!b) return;
   profile.value = EXAMPLES[b.dataset.k];
   profile.focus();
+  recompose();
 });
 
 /* ===================== tabs ===================== */
@@ -675,7 +820,11 @@ function renderResults(d, opts){
       + "<div><h3><a href=\"" + esc(r.url) + "\" target=\"_blank\" rel=\"noopener noreferrer\">"
       + esc(r.title) + "</a></h3>"
       + '<div class="meta"><span class="tag co">' + esc(r.company) + "</span>"
-      + '<span class="tag">' + esc(r.location) + "</span>"
+      + '<span class="tag">' + esc(r.location)
+      + (r.other_locations && r.other_locations.length
+          ? '<span class="plus" title="' + esc(r.other_locations.join(", "))
+            + '"> +' + r.other_locations.length + "</span>" : "")
+      + "</span>"
       + '<span class="tag">' + esc(r.source) + "</span>"
       + '<span class="tag mono">sim ' + Number(r.similarity).toFixed(3) + "</span>"
       + delta + "</div>"
@@ -722,11 +871,14 @@ function renderResults(d, opts){
 
 /* ===================== search ===================== */
 async function search(){
-  const text = profile.value.trim();
+  /* The composed sentence is what gets searched, not the raw textarea:
+     chips and free text are merged into one query, and the preview above
+     the button shows exactly what it is. */
+  const text = (composed || profile.value).trim();
   const out = $("#out");
   if (text.length < 15){
-    out.innerHTML = '<div class="banner err">Tell it a bit more about yourself '
-      + "— at least a sentence.</div>";
+    out.innerHTML = '<div class="banner err">Pick a few chips, or write a '
+      + "sentence about yourself — there is not enough here to search on.</div>";
     profile.focus();
     return;
   }

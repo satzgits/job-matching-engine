@@ -90,3 +90,112 @@ class TestRelevance:
         a = {r["id"] for r in recall("backend engineer Python", k=10, conn=conn)}
         b = {r["id"] for r in recall("graphic designer brand identity", k=10, conn=conn)}
         assert a != b
+
+
+# ---------------------------------------------------------------------------
+# Collapsing location variants. Pure logic - no database.
+# ---------------------------------------------------------------------------
+from app.retrieve import clean_title, collapse_variants  # noqa: E402
+
+
+def row(i, company, title, location, sim=0.9):
+    return {"id": i, "company": company, "title": title, "location": location,
+            "similarity": sim, "url": f"u{i}", "source": "greenhouse",
+            "snippet": ""}
+
+
+class TestCleanTitle:
+    def test_strips_a_trailing_parenthetical(self):
+        assert clean_title("SWE Intern, Backend (Summer 2027 - Toronto)",
+                           "Toronto, Canada") == "SWE Intern, Backend"
+
+    def test_strips_stacked_tags(self):
+        # The dash segment has to go before the parenthetical is even last.
+        assert clean_title("Software Engineering Intern (2027 Start) - Belgrade",
+                           "Belgrade, Serbia") == "Software Engineering Intern"
+
+    def test_keeps_a_dash_that_is_not_a_location(self):
+        # The thing that makes this safe: "Backend" is not in "Remote".
+        assert clean_title("Engineer - Backend", "Remote") == "Engineer - Backend"
+        assert clean_title("Software Engineer - New Grad",
+                           "London, United Kingdom") == "Software Engineer - New Grad"
+
+    def test_never_returns_empty(self):
+        assert clean_title("(Remote)", "Remote") == "(Remote)"
+
+    def test_handles_missing_input(self):
+        assert clean_title("", "") == ""
+        assert clean_title(None, None) == ""
+
+
+class TestCollapseVariants:
+    def test_same_role_different_cities_becomes_one(self):
+        out = collapse_variants([
+            row(1, "Datadog", "Software Engineering Intern", "Madrid, Spain"),
+            row(2, "Datadog", "Software Engineering Intern", "Paris, France"),
+        ])
+        assert len(out) == 1
+        assert out[0]["other_locations"] == ["Paris, France"]
+
+    def test_the_best_ranked_row_survives(self):
+        """Rows arrive in similarity order, so the first one seen is the
+        closest match and is the one that must be kept."""
+        out = collapse_variants([
+            row(1, "Datadog", "SWE Intern", "Madrid, Spain", sim=0.91),
+            row(2, "Datadog", "SWE Intern", "Paris, France", sim=0.70),
+        ])
+        assert out[0]["id"] == 1 and out[0]["similarity"] == 0.91
+
+    def test_different_companies_never_merge(self):
+        out = collapse_variants([
+            row(1, "Datadog", "SWE Intern", "Madrid, Spain"),
+            row(2, "Stripe", "SWE Intern", "Madrid, Spain"),
+        ])
+        assert len(out) == 2
+
+    def test_genuinely_different_roles_never_merge(self):
+        out = collapse_variants([
+            row(1, "Stripe", "Backend Engineer", "Remote"),
+            row(2, "Stripe", "Frontend Engineer", "Remote"),
+        ])
+        assert len(out) == 2
+
+    def test_limit_caps_distinct_roles_not_input_rows(self):
+        rows = [row(i, "Co", f"Role {i}", "Remote") for i in range(10)]
+        assert len(collapse_variants(rows, limit=3)) == 3
+
+    def test_locations_still_merge_past_the_limit(self):
+        """A city beyond the cut-off must still attach to its role rather
+        than vanish, or the "+3" count would under-report."""
+        rows = [row(0, "Co", "Role A", "Madrid, Spain"),
+                row(1, "Co", "Role B", "Remote"),
+                row(2, "Co", "Role A", "Paris, France")]
+        out = collapse_variants(rows, limit=2)
+        assert len(out) == 2
+        assert out[0]["other_locations"] == ["Paris, France"]
+
+    def test_duplicate_location_is_not_listed_twice(self):
+        out = collapse_variants([
+            row(1, "Co", "Role", "Remote"),
+            row(2, "Co", "Role", "Remote"),
+        ])
+        assert out[0]["other_locations"] == []
+
+    def test_merged_title_loses_its_city(self):
+        out = collapse_variants([
+            row(1, "Databricks", "SWE Intern (2027 Start) - Belgrade",
+                "Belgrade, Serbia"),
+            row(2, "Databricks", "SWE Intern (2027 Start) - London",
+                "London, United Kingdom"),
+        ])
+        assert out[0]["title"] == "SWE Intern"
+
+    def test_an_unmerged_title_is_left_alone(self):
+        out = collapse_variants([row(1, "Co", "SWE Intern - Belgrade",
+                                     "Belgrade, Serbia")])
+        assert out[0]["title"] == "SWE Intern - Belgrade"
+
+    def test_input_rows_are_not_mutated(self):
+        rows = [row(1, "Co", "Role", "Madrid"), row(2, "Co", "Role", "Paris")]
+        collapse_variants(rows)
+        assert "other_locations" not in rows[0]

@@ -59,3 +59,7 @@ class SearchResult(BaseModel):
     # moved it. This is the two-stage architecture made visible per result.
     vector_rank: int | None = None
     rank_delta: int | None = None
+    # The same role is often posted once per city. Those rows are collapsed
+    # into this one before re-ranking; the other cities are kept here
+    # rather than discarded, so nothing is hidden from the reader.
+    other_locations: list[str] = Field(default_factory=list)

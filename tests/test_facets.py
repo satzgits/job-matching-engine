@@ -116,6 +116,53 @@ class TestFacetCounts:
         assert F.facets(location="lond")["matching"] == 1
 
 
+class TestComposeProfile:
+    """Chips have to become prose, not a bag of words.
+
+    all-MiniLM was trained on sentences. "Python PostgreSQL backend intern"
+    embeds measurably worse than a sentence saying the same thing, and the
+    re-ranking model reads the same string.
+    """
+
+    def test_empty_in_empty_out(self):
+        assert F.compose_profile([], [], None, "") == ""
+
+    def test_single_skill_reads_as_a_sentence(self):
+        assert F.compose_profile(["Python"], [], None) == "I work with Python."
+
+    def test_skills_are_joined_with_and(self):
+        out = F.compose_profile(["Python", "Go", "Rust"], [], None)
+        assert out == "I work with Python, Go and Rust."
+
+    def test_role_and_level_are_included(self):
+        out = F.compose_profile(["Python"], ["backend"], "intern")
+        assert "backend work" in out
+        assert "internship" in out
+
+    def test_free_text_is_appended_not_replaced(self):
+        out = F.compose_profile(["Python"], [], None, "I shipped a RAG pipeline.")
+        assert "I work with Python." in out
+        assert "I shipped a RAG pipeline." in out
+
+    def test_free_text_alone_survives(self):
+        assert F.compose_profile([], [], None, "Just words.") == "Just words."
+
+    def test_skills_are_capped(self):
+        """A profile naming forty technologies is noise; the embedding
+        averages them into nothing in particular."""
+        out = F.compose_profile([f"S{i}" for i in range(40)], [], None)
+        assert out.count(",") <= 11
+
+    def test_unknown_level_is_ignored_not_echoed(self):
+        out = F.compose_profile(["Python"], [], "not-a-level")
+        assert out == "I work with Python."
+
+    def test_output_is_long_enough_to_search(self):
+        """The API rejects a profile under 15 characters, so the smallest
+        real selection has to clear that bar."""
+        assert len(F.compose_profile(["Go"], [], None)) >= 15
+
+
 # ---------------------------------------------------------------------------
 # Against the real index.
 # ---------------------------------------------------------------------------

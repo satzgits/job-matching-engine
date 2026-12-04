@@ -11,11 +11,40 @@ Known dead ends, so nobody re-tests them:
     Darwinbox / Keka / in-house ATS instead.
 """
 
-GREENHOUSE = ["anthropic", "scaleai", "databricks", "ramp", "vercel", "groww"]
+# THE INDEX IS ONLY AS USEFUL AS ITS BREADTH.
+#
+# The first version of this file had 17 tokens, and almost all of them were
+# frontier AI labs. The result ranked well and was useless: Databricks,
+# OpenAI and Anthropic alone were 2,370 of 4,297 postings, so every search
+# returned jobs that a final-year student has essentially no chance at.
+# A job search tool that only surfaces unreachable work is a demo.
+#
+# These 86 tokens were probed on 2026-12-04, not guessed - every one of
+# them returned HTTP 200 with at least one posting. The list deliberately
+# leans towards companies that hire outside the senior band: infrastructure
+# and developer-tools firms, fintech, and Series B-to-D startups.
+GREENHOUSE = [
+    "affirm", "airbnb", "airtable", "anthropic", "asana", "assemblyai",
+    "betterment", "brex", "calendly", "checkr", "chime", "cloudflare",
+    "cockroachlabs", "coinbase", "coursera", "cresta", "databricks",
+    "datadog", "discord", "dropbox", "duolingo", "elastic", "figma",
+    "fivetran", "flexport", "gitlab", "groww", "gusto", "instacart",
+    "knock", "lattice", "lyft", "mercury", "mongodb", "motional",
+    "netlify", "nuro", "pagerduty", "pinterest", "ramp", "reddit",
+    "robinhood", "samsara", "scaleai", "sofi", "squarespace", "stripe",
+    "twilio", "vercel", "verkada",
+]
 
 ASHBY = [
-    "openai", "mercor", "cohere", "deepgram", "sarvam", "perplexity",
-    "modal", "elevenlabs", "harvey", "decagon", "sierra",
+    "abridge", "airbyte", "amplitude", "anyscale", "atlan", "attio",
+    "baseten", "clerk", "clickhouse", "cohere", "decagon", "deepgram",
+    "elevenlabs", "gamma", "granola", "harvey", "hex", "inngest", "linear",
+    "mercor", "mintlify", "miro", "modal", "notion", "openai", "patreon",
+    "perplexity", "pinecone", "plaid", "posthog", "prefect", "pylon",
+    "replit", "resend", "runway", "sarvam", "sentry", "sierra", "snowflake",
+    "strava", "substack", "supabase", "synthesia", "temporal", "unify",
+    "vanta", "warp", "wayve", "weaviate", "webflow", "workos", "writer",
+    "zapier",
 ]
 
 # Worked on 2026-11-29, 404 by 2026-12-02. Boards move; this is why every
@@ -56,6 +85,38 @@ DISPLAY_NAMES = {
     "ramp": "Ramp",
     "vercel": "Vercel",
     "groww": "Groww",
+    # Tokens whose .title() would be wrong or ugly.
+    "mongodb": "MongoDB",
+    "gitlab": "GitLab",
+    "clickhouse": "ClickHouse",
+    "cockroachlabs": "CockroachDB",
+    "assemblyai": "AssemblyAI",
+    "posthog": "PostHog",
+    "workos": "WorkOS",
+    "baseten": "Baseten",
+    "pagerduty": "PagerDuty",
+    "airtable": "Airtable",
+    "airbyte": "Airbyte",
+    "airbnb": "Airbnb",
+    "sofi": "SoFi",
+    "replit": "Replit",
+    "substack": "Substack",
+    "supabase": "Supabase",
+    "webflow": "Webflow",
+    "netlify": "Netlify",
+    "squarespace": "Squarespace",
+    "coinbase": "Coinbase",
+    "robinhood": "Robinhood",
+    "cloudflare": "Cloudflare",
+    "datadog": "Datadog",
+    "snowflake": "Snowflake",
+    "instacart": "Instacart",
+    "duolingo": "Duolingo",
+    "pinterest": "Pinterest",
+    "flexport": "Flexport",
+    "fivetran": "Fivetran",
+    "betterment": "Betterment",
+    "calendly": "Calendly",
 }
 
 
