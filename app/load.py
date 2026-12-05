@@ -44,6 +44,28 @@ ON CONFLICT (external_id) DO UPDATE SET
 """
 
 
+# A refresh that reached far fewer employers than the index holds is a
+# broken refresh, not a world in which everyone stopped hiring. Below this
+# fraction the new rows are still written and nothing is retired.
+MIN_COVERAGE = 0.80
+
+
+def expiry_allowed(seen_companies: int, active_companies: int) -> tuple[bool, float]:
+    """May this run retire postings, given how much of the index it saw?
+
+    Split out from load() so the decision is testable without a database -
+    it is the rule that decides whether thousands of rows disappear, and
+    "I assume it works" is not good enough for that.
+
+    An empty index (nothing active yet) always allows expiry: there is
+    nothing to lose, and the first ever load must not be gated.
+    """
+    if active_companies <= 0:
+        return True, 1.0
+    coverage = seen_companies / active_companies
+    return coverage >= MIN_COVERAGE, coverage
+
+
 def _existing_hashes(cur) -> dict[str, str]:
     cur.execute("SELECT external_id, content_hash FROM jobs")
     return dict(cur.fetchall())
@@ -131,23 +153,48 @@ def load(jobs: list[dict], dry_run: bool = False) -> dict:
         # THIS run and no longer lists it. If Stripe's board 404s, Stripe's
         # jobs are left exactly as they were.
         seen_companies = sorted({j["company"] for j in jobs if j.get("company")})
-        cur.execute(
-            "UPDATE jobs SET is_active = FALSE "
-            "WHERE is_active AND last_seen_at < %s AND company = ANY(%s)",
-            (db_now, seen_companies),
-        )
-        stats["deactivated"] = cur.rowcount
-
-        # Long-stop, so a board that goes away for good does not leave its
-        # postings advertised forever. Two weeks is comfortably longer than
-        # any outage worth riding out, and short enough that nobody applies
-        # to something long gone.
-        cur.execute(
-            "UPDATE jobs SET is_active = FALSE "
-            "WHERE is_active AND last_seen_at < NOW() - INTERVAL '14 days'",
-        )
-        stats["expired_14d"] = cur.rowcount
         stats["companies_seen"] = len(seen_companies)
+
+        # RUN-LEVEL SANITY GATE, before any expiry at all.
+        #
+        # Scoping by company is not enough on its own. GitHub Actions runs
+        # this from a datacenter IP, and Greenhouse answers those with 403:
+        # 50 of 103 boards failed in one run, two thirds of the index
+        # unreachable, and the run still reported success. A refresh that
+        # can only see a third of the world should not be allowed to
+        # decide what no longer exists.
+        #
+        # So: if this run saw far fewer companies than are currently
+        # active, write the new rows - they are good - and retire nothing.
+        cur.execute("SELECT count(DISTINCT company) FROM jobs WHERE is_active")
+        active_companies = cur.fetchone()[0]
+        allowed, coverage = expiry_allowed(len(seen_companies), active_companies)
+        stats["coverage"] = round(coverage, 3)
+
+        if not allowed:
+            print(f"\n  !! only {len(seen_companies)} of {active_companies} "
+                  f"companies answered ({coverage:.0%}). Skipping expiry "
+                  f"entirely - a partial fetch must not retire postings.")
+            stats["deactivated"] = 0
+            stats["expired_14d"] = 0
+            stats["expiry_skipped"] = True
+        else:
+            cur.execute(
+                "UPDATE jobs SET is_active = FALSE "
+                "WHERE is_active AND last_seen_at < %s AND company = ANY(%s)",
+                (db_now, seen_companies),
+            )
+            stats["deactivated"] = cur.rowcount
+
+            # Long-stop, so a board that goes away for good does not leave
+            # its postings advertised forever. Only reached on a healthy
+            # run, so a blocked board cannot age out while unreachable.
+            cur.execute(
+                "UPDATE jobs SET is_active = FALSE "
+                "WHERE is_active AND last_seen_at < NOW() - INTERVAL '14 days'",
+            )
+            stats["expired_14d"] = cur.rowcount
+            stats["expiry_skipped"] = False
 
         conn.commit()
 
