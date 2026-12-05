@@ -59,42 +59,57 @@ def load(jobs: list[dict], dry_run: bool = False) -> dict:
         "deactivated": 0,
     }
 
+    # PHASE 1 - read what we already have, then CLOSE the connection.
+    #
+    # Embedding ~9,000 postings takes about seven minutes. Doing that inside
+    # an open transaction leaves the connection idle-in-transaction for the
+    # whole time, and a managed Postgres kills it:
+    #
+    #   psycopg.OperationalError: consuming input failed: terminating
+    #   connection due to idle-in-transaction timeout
+    #
+    # Local Postgres has no such timeout, so this ran fine for weeks on a
+    # laptop and failed the first time it touched the real database - after
+    # doing all seven minutes of work, immediately before the write.
     with connect() as conn, conn.cursor() as cur:
         known = _existing_hashes(cur)
 
-        to_embed: list[dict] = []
-        for j in jobs:
-            prev = known.get(j["external_id"])
-            if prev is None:
-                stats["new"] += 1
-                to_embed.append(j)
-            elif prev != j["content_hash"]:
-                stats["changed"] += 1
-                to_embed.append(j)
-            else:
-                stats["unchanged"] += 1
+    to_embed: list[dict] = []
+    for j in jobs:
+        prev = known.get(j["external_id"])
+        if prev is None:
+            stats["new"] += 1
+            to_embed.append(j)
+        elif prev != j["content_hash"]:
+            stats["changed"] += 1
+            to_embed.append(j)
+        else:
+            stats["unchanged"] += 1
 
-        print(f"\n  {stats['new']} new, {stats['changed']} changed, "
-              f"{stats['unchanged']} unchanged")
-        print(f"  -> embedding {len(to_embed)} of {len(jobs)} "
-              f"({100 * len(to_embed) // max(len(jobs), 1)}%)")
+    print(f"\n  {stats['new']} new, {stats['changed']} changed, "
+          f"{stats['unchanged']} unchanged")
+    print(f"  -> embedding {len(to_embed)} of {len(jobs)} "
+          f"({100 * len(to_embed) // max(len(jobs), 1)}%)")
 
-        if dry_run:
-            print("  dry run: nothing written")
-            return stats
+    if dry_run:
+        print("  dry run: nothing written")
+        return stats
 
-        vectors: dict[str, list] = {}
-        if to_embed:
-            t0 = time.perf_counter()
-            vecs = embed_texts([job_text(j) for j in to_embed], progress=True)
-            dt = time.perf_counter() - t0
-            vectors = {j["external_id"]: v for j, v in zip(to_embed, vecs)}
-            stats["embedded"] = len(vectors)
-            print(f"  embedded {len(vectors)} in {dt:.1f}s "
-                  f"({len(vectors) / max(dt, 1e-9):.0f}/s)")
+    # PHASE 2 - the long CPU-bound part, holding no connection at all.
+    vectors: dict[str, list] = {}
+    if to_embed:
+        t0 = time.perf_counter()
+        vecs = embed_texts([job_text(j) for j in to_embed], progress=True)
+        dt = time.perf_counter() - t0
+        vectors = {j["external_id"]: v for j, v in zip(to_embed, vecs)}
+        stats["embedded"] = len(vectors)
+        print(f"  embedded {len(vectors)} in {dt:.1f}s "
+              f"({len(vectors) / max(dt, 1e-9):.0f}/s)")
 
-        rows = [{**j, "embedding": vectors.get(j["external_id"])} for j in jobs]
+    rows = [{**j, "embedding": vectors.get(j["external_id"])} for j in jobs]
 
+    # PHASE 3 - a fresh connection, open only for the write.
+    with connect() as conn, conn.cursor() as cur:
         run_start = time.time()
         cur.execute("SELECT NOW()")
         db_now = cur.fetchone()[0]

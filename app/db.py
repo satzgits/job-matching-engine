@@ -65,7 +65,19 @@ def connect(register: bool = True) -> psycopg.Connection:
     on a fresh database raises "vector type not found". init_schema() creates
     the extension first, then every later connection registers normally.
     """
-    conn = psycopg.connect(settings().database_url)
+    url = settings().database_url
+    kw = {}
+    # Neon's pooled endpoint (-pooler in the host) runs PgBouncer in
+    # transaction mode: a connection is handed to a different backend
+    # between statements, so a statement prepared on one is missing on the
+    # next and psycopg fails with "prepared statement does not exist".
+    # psycopg3 auto-prepares after the fifth execution, which means a short
+    # script works and a long upsert dies halfway - the worst failure to
+    # debug. Disabling the prepare cache costs a little speed and makes the
+    # pooled endpoint safe to use for bulk writes.
+    if "-pooler" in url:
+        kw["prepare_threshold"] = None
+    conn = psycopg.connect(url, **kw)
     if register:
         register_vector(conn)
     return conn
